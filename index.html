@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+<meta name="theme-color" content="#1C1C1E"/>
+<title>Paris 1871</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml"/>
+<link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48"/>
+<link rel="apple-touch-icon" href="apple-touch-icon.png"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Playfair+Display:wght@700&family=DM+Mono&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="css/mobile.css?v=1.0.0"/>
+<link rel="stylesheet" href="css/app.css?v=1.0.0"/>
+</head>
+<body class="app-page">
+<!-- On se promène dans Paris en 1871, on place ses personnages, on cadre, et la vue se
+     grave en noir et blanc pour servir de fond à une case de Fusain. -->
+<div class="rp">
+  <header class="rp-top"><a class="rp-brand" href="./">Paris 1871</a><button type="button" class="rp-icon" id="gear" aria-label="Réglages"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065"/><circle cx="12" cy="12" r="3"/></svg></button></header>
+  <main class="rp-stage" id="stage" tabindex="0" aria-label="La vue : glisser pour regarder, flèches ou ZQSD pour avancer">
+    <div class="rp-plate" id="plate"><canvas id="sketch"></canvas><canvas id="proof" hidden></canvas></div>
+    <div class="rp-status" id="status" role="status">Construction de la ville…</div>
+    <div class="rp-plan" id="plan" hidden><canvas id="plancanvas" aria-label="Le plan : toucher le sol pour placer quelqu'un"></canvas><div class="rp-menu" id="menu" hidden></div>
+      <div class="rp-zoom"><button type="button" id="zplus" aria-label="Agrandir"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><button type="button" id="zmoins" aria-label="Réduire"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button><button type="button" id="zici" aria-label="Revenir à l'objectif"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg></button></div></div>
+    <div class="rp-tools"><button type="button" id="sortir" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 8V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2v-2M9 12h12M18 9l3 3-3 3"/></svg><span>Ressortir</span></button><button type="button" id="voirplan" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l6-3 6 3 6-3v13l-6 3-6-3-6 3zM9 4v13M15 7v13"/></svg><span>Plan</span></button></div>
+    <div class="rp-pad" id="pad"></div>
+    <div class="rp-bar" id="bar"></div>
+  </main>
+  <aside class="rp-side">
+    <section><h2>Dehors</h2><div class="rp-chips" id="spots"></div></section>
+    <section><h2>Dedans</h2><div class="rp-chips" id="lieux"></div><p class="rp-note">Sur le plan, touche un immeuble pour entrer à l'étage de ton choix.</p></section>
+    <section><h2>Les personnages <span class="rp-count" id="combien"></span></h2>
+      <div id="nobody"><p class="rp-note" style="margin:0 0 8px">Sur le plan, touche le sol pour placer quelqu'un, ou un passant pour le choisir.</p><div class="rp-chips"><button type="button" id="ouvreplan">Placer sur le plan</button></div></div>
+      <div id="perso" hidden><label class="rp-field"><span>Pose</span><select id="pose"></select></label>
+        <label class="rp-row"><span>Orientation</span><output id="o-cap"></output><input type="range" id="cap" min="0" max="355" step="5"/></label>
+        <div class="rp-chips"><button type="button" id="regarde">Face à l'objectif</button><button type="button" id="autre">Quelqu'un d'autre</button><button type="button" id="voir">Aller le voir</button><button type="button" id="retirer">Retirer</button></div></div>
+      <div class="rp-chips" style="margin-top:8px"><button type="button" id="vider" hidden>Retirer tous les personnages placés</button></div></section>
+    <section><h2>La case</h2><div class="rp-chips" id="ratios"></div>
+      <label class="rp-row" style="margin-top:12px"><span>Largeur imprimée</span><output id="o-mm"></output><input type="range" id="mm" min="60" max="200" step="5"/></label></section>
+    <section><h2>La lumière</h2><div class="rp-chips" id="time"></div>
+      <label class="rp-row" style="margin-top:12px"><span>Direction du soleil</span><output id="o-sunA"></output><input type="range" id="sunA" min="0" max="355" step="5"/></label>
+      <label class="rp-row"><span>Hauteur du soleil</span><output id="o-sunH"></output><input type="range" id="sunH" min="12" max="70" step="1"/></label></section>
+    <section><h2>La foule et la rue</h2>
+      <label class="rp-row"><span>Objets</span><output id="o-things"></output><input type="range" id="things" min="0" max="1" step="0.05"/></label>
+      <label class="rp-row"><span>Passants</span><output id="o-folk"></output><input type="range" id="folk" min="0" max="1" step="0.05"/></label>
+      <div class="rp-chips"><button type="button" id="again">Redistribuer</button></div>
+      <p class="rp-note" style="margin-bottom:8px">Aller voir un passant. Chaque appui passe au suivant.</p>
+      <div class="rp-chips"><button type="button" id="full">En pied</button><button type="button" id="close">Gros plan</button></div></section>
+    <section><h2>La gravure</h2>
+      <label class="rp-row"><span>Noirceur</span><output id="o-dark"></output><input type="range" id="dark" min="0" max="1" step="0.05"/></label>
+      <label class="rp-row"><span>Finesse des tailles</span><output id="o-fine"></output><input type="range" id="fine" min="0" max="1" step="0.05"/></label>
+      <label class="rp-row"><span>Tremblé de la main</span><output id="o-tremble"></output><input type="range" id="tremble" min="0" max="2" step="0.1"/></label>
+      <label class="rp-row"><span>Champ de vision</span><output id="o-fov"></output><input type="range" id="fov" min="22" max="90" step="1"/></label>
+      <label class="rp-check"><input type="checkbox" id="trame"/> Trame de Fusain sous les hachures</label></section>
+    <section><button class="rp-go" id="save" type="button" disabled></button>
+      <label class="rp-check"><input type="checkbox" id="clear"/> Fond transparent (l'encre seule)</label>
+      <p class="rp-note" id="size"></p></section>
+  </aside>
+</div>
+<dialog class="rp-dialog" id="reglages" aria-labelledby="titre-reglages"><header><h2 id="titre-reglages">Réglages</h2><button type="button" class="rp-icon" id="fermer" aria-label="Fermer"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button></header>
+  <p class="rp-note">Les personnages placés et les réglages restent dans ce navigateur. L'export permet de les retrouver ailleurs.</p>
+  <p class="rp-ver" id="version"></p><div class="rp-log" id="log"></div>
+  <div class="rp-chips"><button type="button" id="json">Exporter les données</button><label class="rp-file">Importer<input type="file" id="lire" accept="application/json,.json"/></label></div></dialog>
+<script type="module" src="js/app.js?v=1.0.0"></script>
+</body>
+</html>
