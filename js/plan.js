@@ -2,7 +2,7 @@
    l'objectif. Toucher le sol pose quelqu'un ; toucher quelqu'un le choisit ; le faire
    glisser le déplace ; sa poignée le tourne ; toucher un immeuble propose d'y entrer.
    Tout est en coordonnées du monde (grille déformée comprise). */
-import { CELL as C } from './ville/scale.js?v=1.0.0';
+import { CELL as C } from './ville/scale.js?v=1.0.1';
 
 export function makePlan(canvas, { ville, etat, foule, objets, poser, choisir, adopter, bouger, objectif, immeuble, dire }) {
   const g = canvas.getContext('2d'), { city, warp } = ville; let cx = 0, cz = 0, k = 1, W = 1, H = 1, dpr = 1, live = false;

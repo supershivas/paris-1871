@@ -16,7 +16,7 @@ servir de fond à une case de Fusain.
 ## Stack
 
 Vanilla JS (modules ES), aucun build. three.js 0.170.0 copié dans `vendor/` (aucun CDN).
-GitHub Pages depuis `main`, racine. Données dans `localStorage` (`paris-1871`).
+GitHub Pages par GitHub Actions (`.github/workflows/pages.yml`, à chaque push sur `main`). Données dans `localStorage` (`paris-1871`).
 
 ## Structure
 

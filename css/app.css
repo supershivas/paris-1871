@@ -4,6 +4,13 @@
 .app-page { margin: 0; background: var(--rp-dark); color: #fff; font: 15px/1.4 'Inter', system-ui, sans-serif; overflow: hidden; }
 .rp { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 320px; height: 100vh; height: 100dvh; padding: env(safe-area-inset-top, 0) env(safe-area-inset-right, 0) 0 env(safe-area-inset-left, 0); }
 .rp svg.ic { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.rp-load { position: fixed; inset: 0; z-index: 30; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; text-align: center; background: var(--rp-dark); }
+.rp-load strong { font: 700 2rem/1.1 'Playfair Display', Georgia, serif; }
+.rp-load p { margin: 0; color: var(--rp-soft); }
+.rp-load i { width: 180px; height: 3px; border-radius: 2px; background: linear-gradient(var(--rp-accent) 0 0) 0 0 / 40% 100% no-repeat var(--rp-line); animation: rp-load 1.2s ease-in-out infinite alternate; }
+.rp-load.rate i { display: none; }
+@keyframes rp-load { to { background-position: 100% 0; } }
+@media (prefers-reduced-motion: reduce) { .rp-load i { animation: none; } }
 .rp-top { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 0 14px; border-bottom: 1px solid var(--rp-line); }
 .rp-brand { color: #fff; text-decoration: none; font: 700 1.1rem/1.1 'Playfair Display', Georgia, serif; min-height: 44px; display: flex; align-items: center; }
 .rp-badge { border: 1px solid rgba(255,255,255,.8); border-radius: 3px; padding: 2px 8px; font: .75rem 'DM Mono', monospace; letter-spacing: .2em; text-transform: uppercase; white-space: nowrap; }

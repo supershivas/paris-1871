@@ -1,12 +1,12 @@
 /* Paris 1871 : la caméra, les réglages, les lieux, les personnages, et le passage de
    l'esquisse (pendant qu'on bouge) à la gravure (dès qu'on s'arrête). */
-import { loadThree } from './three-lib.js?v=1.0.0';
-import { makeVille } from './ville.js?v=1.0.0';
-import { makeGraveur } from './gravure.js?v=1.0.0';
-import { makePlan } from './plan.js?v=1.0.0';
-import { NOMS_POSES } from './passants.js?v=1.0.0';
-import { piece, nef, adresse } from './interieurs.js?v=1.0.0';
-import { startUpdateCheck, loadChangelog } from './app-update.js?v=1.0.0';
+import { loadThree } from './three-lib.js?v=1.0.1';
+import { makeVille } from './ville.js?v=1.0.1';
+import { makeGraveur } from './gravure.js?v=1.0.1';
+import { makePlan } from './plan.js?v=1.0.1';
+import { NOMS_POSES } from './passants.js?v=1.0.1';
+import { piece, nef, adresse } from './interieurs.js?v=1.0.1';
+import { startUpdateCheck, loadChangelog } from './app-update.js?v=1.0.1';
 
 const $ = id => document.getElementById(id), DPI = 300, WAIT = 380;
 const icon = d => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -207,6 +207,6 @@ setTimeout(async () => {
     const THREE = await loadThree(), data = window.__VILLE__ || await (await fetch('data/ville.json')).json();
     ville = makeVille(THREE, data); graveur = makeGraveur(THREE, ville, sketch);
     plan = makePlan($('plancanvas'), { ville, etat: () => ({ v, room, sel }), foule: () => graveur.foule(v), objets: () => graveur.objets(), poser, choisir, adopter, bouger, objectif: w => { const y = v.pos[1], p = [w[0], y, w[1]]; if (room ? room.dedans(...p) : !ville.inside(...p)) { v.pos = p; mark(-1); touch(); } }, immeuble, dire: say }); choisir(null);
-    goTo(0); requestAnimationFrame(frame);
-  } catch (e) { console.error(e); say("La 3D n'est pas disponible dans ce navigateur"); }
+    goTo(0); requestAnimationFrame(frame); requestAnimationFrame(() => requestAnimationFrame(() => $('load').remove()));
+  } catch (e) { console.error(e); $('load').classList.add('rate'); $('loadmsg').textContent = ville ? "La 3D n'est pas disponible dans ce navigateur." : 'Le chargement a échoué. Vérifie la connexion, puis recharge la page.'; }
 }, 30);

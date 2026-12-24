@@ -12,9 +12,9 @@
       fuient avec la perspective. Un trait s'arrête au bord d'un volume, ou quand
       il touche son voisin ; le suivant repart à côté.
    Tout passe enfin par une même déformation lente (`bend`) : aucune droite. */
-import { BAYER4 } from './trame.js?v=1.0.0';
-import { makeRue } from './rue.js?v=1.0.0';
-import { passant, contours, numero } from './passants.js?v=1.0.0';
+import { BAYER4 } from './trame.js?v=1.0.1';
+import { makeRue } from './rue.js?v=1.0.1';
+import { passant, contours, numero } from './passants.js?v=1.0.1';
 
 const FAR = 9000, TAU = Math.PI * 2;
 

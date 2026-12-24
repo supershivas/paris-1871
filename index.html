@@ -9,17 +9,18 @@
 <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48"/>
 <link rel="apple-touch-icon" href="apple-touch-icon.png"/>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Playfair+Display:wght@700&family=DM+Mono&display=swap" rel="stylesheet"/>
-<link rel="stylesheet" href="css/mobile.css?v=1.0.0"/>
-<link rel="stylesheet" href="css/app.css?v=1.0.0"/>
+<link rel="stylesheet" href="css/mobile.css?v=1.0.1"/>
+<link rel="stylesheet" href="css/app.css?v=1.0.1"/>
 </head>
 <body class="app-page">
 <!-- On se promène dans Paris en 1871, on place ses personnages, on cadre, et la vue se
      grave en noir et blanc pour servir de fond à une case de Fusain. -->
 <div class="rp">
+  <div class="rp-load" id="load" role="status"><strong>Paris 1871</strong><p id="loadmsg">Construction de la ville…</p><i></i></div>
   <header class="rp-top"><a class="rp-brand" href="./">Paris 1871</a><button type="button" class="rp-icon" id="gear" aria-label="Réglages"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065"/><circle cx="12" cy="12" r="3"/></svg></button></header>
   <main class="rp-stage" id="stage" tabindex="0" aria-label="La vue : glisser pour regarder, flèches ou ZQSD pour avancer">
     <div class="rp-plate" id="plate"><canvas id="sketch"></canvas><canvas id="proof" hidden></canvas></div>
-    <div class="rp-status" id="status" role="status">Construction de la ville…</div>
+    <div class="rp-status" id="status" role="status"></div>
     <div class="rp-plan" id="plan" hidden><canvas id="plancanvas" aria-label="Le plan : toucher le sol pour placer quelqu'un"></canvas><div class="rp-menu" id="menu" hidden></div>
       <div class="rp-zoom"><button type="button" id="zplus" aria-label="Agrandir"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><button type="button" id="zmoins" aria-label="Réduire"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button><button type="button" id="zici" aria-label="Revenir à l'objectif"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg></button></div></div>
     <div class="rp-tools"><button type="button" id="sortir" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 8V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2v-2M9 12h12M18 9l3 3-3 3"/></svg><span>Ressortir</span></button><button type="button" id="voirplan" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l6-3 6 3 6-3v13l-6 3-6-3-6 3zM9 4v13M15 7v13"/></svg><span>Plan</span></button></div>
@@ -61,6 +62,6 @@
   <p class="rp-note">Les personnages placés et les réglages restent dans ce navigateur. L'export permet de les retrouver ailleurs.</p>
   <p class="rp-ver" id="version"></p><div class="rp-log" id="log"></div>
   <div class="rp-chips"><button type="button" id="json">Exporter les données</button><label class="rp-file">Importer<input type="file" id="lire" accept="application/json,.json"/></label></div></dialog>
-<script type="module" src="js/app.js?v=1.0.0"></script>
+<script type="module" src="js/app.js?v=1.0.1" onerror="document.getElementById('load').className='rp-load rate';document.getElementById('loadmsg').textContent='Le chargement a échoué. Vérifie la connexion, puis recharge la page.'"></script>
 </body>
 </html>
