@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0 — 2026-12-25
+
+- Ajoute la météo : clair, couvert, pluie, neige, brouillard, avec la force et le vent
+- Sous la pluie, la rue se reflète dans les flaques ; la neige se pose sur le sol, les toits et les épaules
+
 ## 1.0.1 — 2026-12-24
 
 - Ajoute un écran de chargement pendant la construction de la ville

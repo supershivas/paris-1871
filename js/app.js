@@ -1,12 +1,13 @@
 /* Paris 1871 : la caméra, les réglages, les lieux, les personnages, et le passage de
    l'esquisse (pendant qu'on bouge) à la gravure (dès qu'on s'arrête). */
-import { loadThree } from './three-lib.js?v=1.0.1';
-import { makeVille } from './ville.js?v=1.0.1';
-import { makeGraveur } from './gravure.js?v=1.0.1';
-import { makePlan } from './plan.js?v=1.0.1';
-import { NOMS_POSES } from './passants.js?v=1.0.1';
-import { piece, nef, adresse } from './interieurs.js?v=1.0.1';
-import { startUpdateCheck, loadChangelog } from './app-update.js?v=1.0.1';
+import { loadThree } from './three-lib.js?v=1.1.0';
+import { makeVille } from './ville.js?v=1.1.0';
+import { makeGraveur } from './gravure.js?v=1.1.0';
+import { makePlan } from './plan.js?v=1.1.0';
+import { NOMS_POSES } from './passants.js?v=1.1.0';
+import { piece, nef, adresse } from './interieurs.js?v=1.1.0';
+import { TEMPS } from './meteo.js?v=1.1.0';
+import { startUpdateCheck, loadChangelog } from './app-update.js?v=1.1.0';
 
 const $ = id => document.getElementById(id), DPI = 300, WAIT = 380;
 const icon = d => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -25,10 +26,11 @@ const SPOTS = [
   { name: 'Le vieux Marais', at: [50, 34, 11.5], to: [70, 80, 10.5], sunA: 230, sunH: 38 },
 ];
 const RATIOS = [['4:3', 4 / 3], ['3:4', 3 / 4], ['Carré', 1], ['16:9', 16 / 9], ['Bandeau', 2.6]];
-const v = { pos: [0, 30, 0], yaw: 0, pitch: 0, fov: 55, ratio: 4 / 3, mm: 180, sunA: 230, sunH: 38, night: false, dark: 0.5, fine: 0.5, tremble: 1, trame: false, things: 0.6, folk: 0.35, seed: 1, cast: [], gone: [] };
+const v = { pos: [0, 30, 0], yaw: 0, pitch: 0, fov: 55, ratio: 4 / 3, mm: 180, sunA: 230, sunH: 38, night: false, dark: 0.5, fine: 0.5, tremble: 1, trame: false, things: 0.6, folk: 0.35, meteo: 'clair', force: 0.6, vent: 0.3, seed: 1, cast: [], gone: [] };
 const CLE = 'paris-1871';
-try { const s = JSON.parse(localStorage.getItem(CLE)); for (const k of ['things', 'folk', 'mm', 'dark', 'fine', 'tremble', 'trame', 'ratio']) if (typeof s?.[k] === typeof v[k]) v[k] = s[k]; if (Array.isArray(s?.cast)) v.cast = s.cast; if (Array.isArray(s?.gone)) v.gone = s.gone; } catch { /* rien de gardé */ }
-const garde = () => ({ things: v.things, folk: v.folk, mm: v.mm, dark: v.dark, fine: v.fine, tremble: v.tremble, trame: v.trame, ratio: v.ratio, cast: v.cast, gone: v.gone });
+try { const s = JSON.parse(localStorage.getItem(CLE)); for (const k of ['things', 'folk', 'mm', 'dark', 'fine', 'tremble', 'trame', 'ratio', 'meteo', 'force', 'vent']) if (typeof s?.[k] === typeof v[k]) v[k] = s[k]; if (Array.isArray(s?.cast)) v.cast = s.cast; if (Array.isArray(s?.gone)) v.gone = s.gone; } catch { /* rien de gardé */ }
+const tempsConnu = () => { if (!TEMPS.some(t => t[0] === v.meteo)) v.meteo = 'clair'; }; tempsConnu();
+const garde = () => ({ things: v.things, folk: v.folk, mm: v.mm, dark: v.dark, fine: v.fine, tremble: v.tremble, trame: v.trame, ratio: v.ratio, meteo: v.meteo, force: v.force, vent: v.vent, cast: v.cast, gone: v.gone });
 const keep = () => { try { localStorage.setItem(CLE, JSON.stringify(garde())); } catch { /* plein */ } };
 
 let ville, graveur, plan = null, room = null, sel = null, job = null, timer = 0, dirty = true, done = false, spot = 0;
@@ -108,11 +110,12 @@ for (const b of $('pad').children) {
 // ─── Les réglages ───
 const chips = (id, list, on, pick) => { $(id).innerHTML = list.map((t, k) => `<button type="button" aria-pressed="${on(k)}">${t}</button>`).join(''); [...$(id).children].forEach((b, k) => b.addEventListener('click', () => { if (!graveur) return; pick(k); [...$(id).children].forEach((q, j) => q.setAttribute('aria-pressed', on(j))); })); };
 const mark = (k, l = null) => { spot = k; [...$('lieux').children].forEach(b => b.setAttribute('aria-pressed', !!room && b.dataset.l === (l || room.type))); [...$('spots').children].forEach((b, j) => b.setAttribute('aria-pressed', j === k)); };
-const pct = x => Math.round(x * 100) + ' %', SHOW = { things: pct, folk: pct, mm: x => `${x} mm`, sunA: x => `${x}°`, sunH: x => `${x}°`, dark: pct, fine: pct, tremble: pct, fov: x => `${x}°` };
+const pct = x => Math.round(x * 100) + ' %', souffle = x => (Math.abs(x) < 0.03 ? 'calme' : `${pct(Math.abs(x))} vers la ${x > 0 ? 'droite' : 'gauche'}`), SHOW = { force: pct, vent: souffle, things: pct, folk: pct, mm: x => `${x} mm`, sunA: x => `${x}°`, sunH: x => `${x}°`, dark: pct, fine: pct, tremble: pct, fov: x => `${x}°` };
 function sync() {
   for (const k in SHOW) { $(k).value = v[k]; $('o-' + k).textContent = SHOW[k](v[k]); }
   $('trame').checked = v.trame; $('sunA').disabled = $('sunH').disabled = v.night;
   [...$('time').children].forEach((b, k) => b.setAttribute('aria-pressed', v.night === !!k));
+  [...$('temps').children].forEach((b, k) => b.setAttribute('aria-pressed', v.meteo === TEMPS[k][0])); $('l-force').hidden = v.meteo === 'clair'; $('l-vent').hidden = v.meteo !== 'pluie' && v.meteo !== 'neige';
   const [w, h] = plateSize(); $('size').textContent = `${w} × ${h} px, soit ${v.mm} × ${Math.round(v.mm / v.ratio)} mm à 300 dpi. Dans Fusain : « Image tramée… », méthode « Seuil », « Remplir la case », avec une case de la même largeur pour garder les traits nets.`;
 }
 function goTo(k) {
@@ -124,6 +127,7 @@ function goTo(k) {
 chips('spots', SPOTS.map(s => s.name), k => k === spot, goTo);
 chips('ratios', RATIOS.map(r => r[0]), k => Math.abs(RATIOS[k][1] - v.ratio) < 0.01, k => { v.ratio = RATIOS[k][1]; layout(); sync(); keep(); touch(); });
 chips('time', ['Jour', 'Nuit'], k => v.night === !!k, k => { v.night = !!k; sync(); touch(); });
+chips('temps', TEMPS.map(t => t[1]), k => v.meteo === TEMPS[k][0], k => { v.meteo = TEMPS[k][0]; sync(); keep(); touch(); });
 for (const k in SHOW) $(k).addEventListener('input', () => { v[k] = +$(k).value; sync(); keep(); if (graveur) touch(); });
 $('again').addEventListener('click', () => { if (!graveur) return; v.seed++; touch(); });
 // d'une silhouette à l'autre ; passer d'« en pied » à « gros plan » garde la même
@@ -195,7 +199,7 @@ $('gear').addEventListener('click', async () => { dlg.showModal(); if (!auSite) 
 $('fermer').addEventListener('click', () => dlg.close()); dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
 const donner = async (blob, filename) => { if (native) return native.save({ filename, data: blob }); if (window.claude) throw new Error('indisponible'); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
 $('json').addEventListener('click', () => donner(new Blob([JSON.stringify({ app: 'paris-1871', schemaVersion: 1, ...garde() }, null, 2)], { type: 'application/json' }), 'paris-1871.json').catch(() => say('Export annulé')));
-$('lire').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const d = JSON.parse(await f.text()); if (d.app !== 'paris-1871' || !Array.isArray(d.cast)) throw 0; for (const k of ['things', 'folk', 'mm', 'dark', 'fine', 'tremble', 'trame', 'ratio']) if (typeof d[k] === typeof v[k]) v[k] = d[k]; v.cast = d.cast.filter(p => [p.x, p.z, p.a, p.sd, p.pose].every(Number.isFinite)); v.gone = (d.gone || []).filter(Number.isFinite); choisir(null); layout(); sync(); keep(); touch(); dlg.close(); say('Données importées'); } catch { $('version').textContent = "Ce fichier n'est pas un export de Paris 1871"; } });
+$('lire').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const d = JSON.parse(await f.text()); if (d.app !== 'paris-1871' || !Array.isArray(d.cast)) throw 0; for (const k of ['things', 'folk', 'mm', 'dark', 'fine', 'tremble', 'trame', 'ratio', 'meteo', 'force', 'vent']) if (typeof d[k] === typeof v[k]) v[k] = d[k]; tempsConnu(); v.cast = d.cast.filter(p => [p.x, p.z, p.a, p.sd, p.pose].every(Number.isFinite)); v.gone = (d.gone || []).filter(Number.isFinite); choisir(null); layout(); sync(); keep(); touch(); dlg.close(); say('Données importées'); } catch { $('version').textContent = "Ce fichier n'est pas un export de Paris 1871"; } });
 function toast(t) { const d = document.createElement('div'); d.className = 'rp-toast'; d.setAttribute('role', 'status'); d.textContent = t; document.body.append(d); setTimeout(() => d.remove(), 3500); }
 if (auSite) startUpdateCheck({ onUpdated: n => toast(`Mis à jour en v${n}`) });
 

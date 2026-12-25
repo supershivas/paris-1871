@@ -9,8 +9,8 @@
 <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48"/>
 <link rel="apple-touch-icon" href="apple-touch-icon.png"/>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Playfair+Display:wght@700&family=DM+Mono&display=swap" rel="stylesheet"/>
-<link rel="stylesheet" href="css/mobile.css?v=1.0.1"/>
-<link rel="stylesheet" href="css/app.css?v=1.0.1"/>
+<link rel="stylesheet" href="css/mobile.css?v=1.1.0"/>
+<link rel="stylesheet" href="css/app.css?v=1.1.0"/>
 </head>
 <body class="app-page">
 <!-- On se promène dans Paris en 1871, on place ses personnages, on cadre, et la vue se
@@ -41,6 +41,9 @@
     <section><h2>La lumière</h2><div class="rp-chips" id="time"></div>
       <label class="rp-row" style="margin-top:12px"><span>Direction du soleil</span><output id="o-sunA"></output><input type="range" id="sunA" min="0" max="355" step="5"/></label>
       <label class="rp-row"><span>Hauteur du soleil</span><output id="o-sunH"></output><input type="range" id="sunH" min="12" max="70" step="1"/></label></section>
+    <section><h2>La météo</h2><div class="rp-chips" id="temps" style="margin-bottom:12px"></div>
+      <label class="rp-row" id="l-force"><span>Force</span><output id="o-force"></output><input type="range" id="force" min="0" max="1" step="0.05"/></label>
+      <label class="rp-row" id="l-vent"><span>Vent</span><output id="o-vent"></output><input type="range" id="vent" min="-1" max="1" step="0.05"/></label></section>
     <section><h2>La foule et la rue</h2>
       <label class="rp-row"><span>Objets</span><output id="o-things"></output><input type="range" id="things" min="0" max="1" step="0.05"/></label>
       <label class="rp-row"><span>Passants</span><output id="o-folk"></output><input type="range" id="folk" min="0" max="1" step="0.05"/></label>
@@ -62,6 +65,6 @@
   <p class="rp-note">Les personnages placés et les réglages restent dans ce navigateur. L'export permet de les retrouver ailleurs.</p>
   <p class="rp-ver" id="version"></p><div class="rp-log" id="log"></div>
   <div class="rp-chips"><button type="button" id="json">Exporter les données</button><label class="rp-file">Importer<input type="file" id="lire" accept="application/json,.json"/></label></div></dialog>
-<script type="module" src="js/app.js?v=1.0.1" onerror="document.getElementById('load').className='rp-load rate';document.getElementById('loadmsg').textContent='Le chargement a échoué. Vérifie la connexion, puis recharge la page.'"></script>
+<script type="module" src="js/app.js?v=1.1.0" onerror="document.getElementById('load').className='rp-load rate';document.getElementById('loadmsg').textContent='Le chargement a échoué. Vérifie la connexion, puis recharge la page.'"></script>
 </body>
 </html>

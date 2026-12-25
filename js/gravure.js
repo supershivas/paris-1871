@@ -12,9 +12,10 @@
       fuient avec la perspective. Un trait s'arrête au bord d'un volume, ou quand
       il touche son voisin ; le suivant repart à côté.
    Tout passe enfin par une même déformation lente (`bend`) : aucune droite. */
-import { BAYER4 } from './trame.js?v=1.0.1';
-import { makeRue } from './rue.js?v=1.0.1';
-import { passant, contours, numero } from './passants.js?v=1.0.1';
+import { BAYER4 } from './trame.js?v=1.1.0';
+import { climat, brume, flaques, tomber } from './meteo.js?v=1.1.0';
+import { makeRue } from './rue.js?v=1.1.0';
+import { passant, contours, numero } from './passants.js?v=1.1.0';
 
 const FAR = 9000, TAU = Math.PI * 2;
 
@@ -34,7 +35,7 @@ attribute vec2 aM; varying vec3 vP; varying vec3 vN; varying vec2 vM;
 void main() { vP = position; vN = normal; vM = vec2(aM.x / 100.0, aM.y); gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`;
 const FS = `
 precision highp float;
-uniform int uMode; uniform vec3 uEye; uniform mat4 uSunM; uniform sampler2D uShadow; uniform vec3 uSun; uniform float uNight; uniform float uTexel; uniform vec4 uLamp[24]; uniform float uIn;
+uniform int uMode; uniform vec3 uEye; uniform mat4 uSunM; uniform sampler2D uShadow; uniform vec3 uSun; uniform float uNight; uniform float uTexel; uniform vec4 uLamp[24]; uniform float uIn; uniform float uCov; uniform float uLoin; uniform float uSnow;
 varying vec3 vP; varying vec3 vN; varying vec2 vM;
 vec3 pack(float d) { d = clamp(d, 0.0, 0.999999); vec3 e = fract(d * vec3(1.0, 255.0, 65025.0)); e -= e.yzz * vec3(1.0 / 255.0, 1.0 / 255.0, 0.0); return e; }
 float unpack(vec3 c) { return dot(c, vec3(1.0, 1.0 / 255.0, 1.0 / 65025.0)); }
@@ -54,11 +55,13 @@ void main() {
   float sh = shade(), lp = uNight > 0.5 || uIn > 0.5 ? lampAt(vN) : 0.0;
   if (uMode == 2) { gl_FragColor = vec4(sh, lp, 0.0, 1.0); return; }
   // l'esquisse, pendant qu'on se déplace
-  float ink = vM.x > 1.0 ? (uNight > 0.5 ? 0.0 : 0.86) : vM.x, lit = max(dot(vN, uSun), 0.0) * (1.0 - sh);
+  float ink = vM.x > 1.0 ? (uNight > 0.5 ? 0.0 : 0.86) : vM.x, lit = mix(max(dot(vN, uSun), 0.0) * (1.0 - sh), 0.25 + 0.2 * vN.y, uCov);
+  bool dehors = uIn < 0.5 || dist > 1400.0; if (dehors && vN.y > 0.5 && vM.y != 5.0) ink *= 1.0 - uSnow;
   float d = 1.0 - (0.42 + 0.72 * lit) * (1.0 - ink);
   if (uNight > 0.5) d = vM.x > 1.0 ? 0.0 : clamp(0.62 + d * 0.35 - lp * 0.75, 0.0, 1.0);
   if (uIn > 0.5 && vP.y > -1.0 && dist < 1400.0) d = 1.0 - (0.2 + 0.75 * lp + 0.5 * lit) * (1.0 - min(ink, 0.9));
   d *= mix(1.0, 0.35, smoothstep(600.0, 4200.0, dist));
+  if (uLoin > 0.0 && dehors) d = mix(d, uNight > 0.5 ? 0.8 : 0.04, 1.0 - exp(-pow(dist / uLoin, 1.6)));
   float k = floor(clamp(d, 0.0, 1.0) * 7.0 + 0.5) / 7.0 * 0.82;            // un lavis en quelques gris, pour cadrer
   gl_FragColor = vec4(mix(vec3(0.965, 0.955, 0.925), vec3(0.09, 0.085, 0.08), k), 1.0);
 }`;
@@ -70,7 +73,7 @@ export function makeGraveur(THREE, ville, canvas) {
   const SH = Math.min(4096, renderer.capabilities.maxTextureSize);
   const rt = (w, h, f = THREE.NearestFilter) => new THREE.WebGLRenderTarget(w, h, { minFilter: f, magFilter: f, generateMipmaps: false });
   const shadowRT = rt(SH, SH), sunCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 9000);
-  const U = { uMode: { value: 3 }, uEye: { value: new THREE.Vector3() }, uSunM: { value: new THREE.Matrix4() }, uShadow: { value: shadowRT.texture }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uNight: { value: 0 }, uTexel: { value: 1 / SH }, uIn: { value: 0 }, uLamp: { value: Array.from({ length: 24 }, () => new THREE.Vector4()) } };
+  const U = { uMode: { value: 3 }, uEye: { value: new THREE.Vector3() }, uSunM: { value: new THREE.Matrix4() }, uShadow: { value: shadowRT.texture }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uNight: { value: 0 }, uTexel: { value: 1 / SH }, uIn: { value: 0 }, uCov: { value: 0 }, uLoin: { value: 0 }, uSnow: { value: 0 }, uLamp: { value: Array.from({ length: 24 }, () => new THREE.Vector4()) } };
   const mat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: VS, fragmentShader: FS, side: THREE.DoubleSide });
   for (const t of ville.tiles) { scene.add(new THREE.Mesh(t.base, mat)); if (t.simple) scene.add(t.mesh = new THREE.Mesh(t.simple, mat)); }
 
@@ -134,7 +137,7 @@ export function makeGraveur(THREE, ville, canvas) {
       U.uSunM.value.multiplyMatrices(sunCam.projectionMatrix, sunCam.matrixWorldInverse);
       U.uShadow.value = null; pass(4, shadowRT, sunCam, 0xffffff); U.uShadow.value = shadowRT.texture;
     }
-    U.uIn.value = room ? 1 : 0;
+    U.uIn.value = room ? 1 : 0; const cl = climat(v); U.uCov.value = cl.couv; U.uLoin.value = cl.loin; U.uSnow.value = cl.t === 'neige' ? 0.5 + 0.5 * cl.f : 0;
     if (room) { const q = [...(v.night ? room.candles : room.lights)].sort((a, b) => Math.hypot(a[0] - c.x, a[2] - c.z) - Math.hypot(b[0] - c.x, b[2] - c.z)); U.uLamp.value.forEach((u, k) => (q[k] ? u.set(...q[k]) : u.set(0, 0, 0, 0))); }
     else if (v.night) {
       const near = ville.lamps.map(l => [l[0], l[1], (l[0] - c.x) ** 2 + (l[1] - c.z) ** 2 + 0.4 * ((l[0] - v.pos[0]) ** 2 + (l[1] - v.pos[2]) ** 2)]).sort((a, b) => a[2] - b[2]);
@@ -164,7 +167,7 @@ export function makeGraveur(THREE, ville, canvas) {
 
   // ─── 2. Les valeurs ───
   function valeurs(b, v) {
-    const { w, h, D, K, nx, ny, nz, ink, sh, lp, R, Up, Fw, E, sun } = b, T = new Float32Array(w * h);
+    const { w, h, D, K, nx, ny, nz, ink, sh, lp, R, Up, Fw, E, sun } = b, T = new Float32Array(w * h), cl = climat(v), neige = cl.t === 'neige' ? 0.45 + 0.55 * cl.f : 0; b.dedans = new Uint8Array(w * h);
     const ray = (x, y, o) => { const a = (2 * (x + 0.5) / w - 1) * b.tx, c = (1 - 2 * (y + 0.5) / h) * b.ty, l = 1 / Math.hypot(a, c, 1); o[0] = (Fw[0] + R[0] * a + Up[0] * c) * l; o[1] = (Fw[1] + R[1] * a + Up[1] * c) * l; o[2] = (Fw[2] + R[2] * a + Up[2] * c) * l; };
     // les creux : ce qui, tout autour, dépasse devant le plan du mur (calculé au quart)
     const q = 3, aw = Math.ceil(w / q), ah = Math.ceil(h / q), A = new Float32Array(aw * ah), r0 = [0, 0, 0], r1 = [0, 0, 0], RAD = 46;
@@ -194,17 +197,18 @@ export function makeGraveur(THREE, ville, canvas) {
         const body = smooth(0.46, 0.66, c);
         let t = body * (0.24 + clamp((c2 - c) * 3.2 + 0.12, 0, 0.42)) + (1 - body) * 0.2 * smooth(0.15, 0.9, el);
         t *= smooth(-0.02, 0.22, el);
-        if (night) t = 0.52 + 0.3 * smooth(0, 0.7, el) - body * 0.22;
+        // couvert : la nuée se ferme, plus lourde en haut ; le brouillard, lui, blanchit tout
+        if (cl.couv) t = cl.t === 'brouillard' ? t * 0.3 * (1 - cl.f) : t * (1 - cl.couv * 0.6) + cl.ciel * (0.55 + 0.45 * smooth(-0.05, 0.6, el)) + (c - 0.5) * 0.5 * cl.couv;
+        if (night) t = 0.52 + 0.3 * smooth(0, 0.7, el) - body * 0.22 * (1 - cl.couv); if (night && cl.t === 'brouillard') t += (0.3 + 0.12 * smooth(0, 0.8, el) - t) * (0.6 + 0.4 * cl.f);
         T[i] = clamp(t * (night ? 1 : gain * 1.05)); continue;
       }
       const d = D[i], X = E[0] + r0[0] * d, Y = E[1] + r0[1] * d, Z = E[2] + r0[2] * d, k = K[i], wall = k === 1 || k === 2 || k === 6;
-      const lampLit = ink[i] > 1.2, a = lampLit ? (ink[i] < 1.75 ? 0.15 : 0.86) : ink[i], lit = Math.max(0, nx[i] * sun[0] + ny[i] * sun[1] + nz[i] * sun[2]) * (1 - sh[i]);
+      const lampLit = ink[i] > 1.2, dedans = room && room.large(X, Y, Z), pose = neige && !dedans && k !== 5 ? smooth(0.35, 0.75, ny[i]) * smooth(0.28 - 0.3 * neige, 0.5 - 0.3 * neige, fbm(X * 0.03, Z * 0.03, 63)) * neige : 0, a = (lampLit ? (ink[i] < 1.75 ? 0.15 : 0.86) : ink[i]) * (1 - pose), soleil = Math.max(0, nx[i] * sun[0] + ny[i] * sun[1] + nz[i] * sun[2]) * (1 - sh[i]), lit = soleil + (Math.min(0.4, 0.16 + 0.16 * ny[i]) - soleil) * cl.couv; if (dedans) b.dedans[i] = 1;
       const occ = Math.min(1, ao(x, y) * 3.4), along = wall ? X * nz[i] - Z * nx[i] : X;
       // la patine : de grandes taches, et des coulures qui descendent des corniches
       let pat = (fbm(along * 0.016, (wall ? Y : Z) * 0.013, 11) - 0.5) * 0.36;
       if (wall) pat += Math.max(0, noise(along * 0.12, Y * 0.008, 21) - 0.62) * 0.55;
       let t;
-      const dedans = room && room.large(X, Y, Z);
       if (dedans && !(k > 7)) {                                            // au-dedans : le jour des fenêtres, ou la flamme des bougies
         const li = clamp((night ? 0.12 : room.amb || 0.31) + (room.gain || (night ? 0.72 : 1)) * 1.05 * lp[i] + (night ? 0 : 0.95 * Math.sqrt(lit)) + 0.06 * ny[i] - occ * 0.26);
         t = 1 - li * (1 - Math.min(a, 0.93)) + pat * 0.55;
@@ -225,18 +229,32 @@ export function makeGraveur(THREE, ville, canvas) {
         t = lampLit ? 0 : 0.8 + a * 0.2 + pat * 0.6 + occ * 0.2 - lp[i] * (0.98 - a * 0.55);
         if (k === 3 && a < 0.1) t -= 0.42; if (k === 4) t -= 0.2;
       }
+      if (pose) t -= pose * (night ? 0.3 : 0.2);                             // la neige posée : le papier nu
       const fog = smooth(500, 4600, d), front = dedans ? 0 : (1 - smooth(60, 420, d)) * (wall ? 0.03 : 0.12);
       t = (t * gain + front * (1 - lit * 0.7)) * (1 - 0.72 * fog);
+      if (cl.loin && !dedans) { const m = brume(cl, d); t += ((night ? (cl.t === 'brouillard' ? 0.3 : 0.58) : cl.ciel * 0.45) - t) * m; }
       if (k > 7) t = t < 0.45 ? t : 0.45 + (t - 0.45) * 0.62;
       T[i] = clamp(t < 0.62 ? t : 0.62 + (t - 0.62) * (k === 2 ? 0.95 : 0.6)); if (k === 5 || k === 4) T[i] = Math.min(T[i], 0.36 + 0.2 * smooth(0.55, 0.95, t));      // les noirs restent transparents : on y voit encore les tailles
     }
     // les bords de la planche : un cadre d'ombre au premier plan, comme chez lui
     if (!night && !room) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (!K[i]) continue; const cx = Math.abs(2 * x / w - 1), cy = y / h; T[i] = clamp(T[i] + (smooth(0.62, 1.15, cx) * 0.13 + smooth(0.7, 1.1, cy) * 0.2) * smooth(1800, 200, D[i])); }
+    if (cl.t === 'pluie') flaques(b, T, cl, noise, ray);
+    if (night && cl.loin && !room) halos(b, T, cl);
     // la réserve : un filet de papier autour de ce qui est nettement devant (une charrette, un passant)
     const m = Math.max(1, Math.round(w / 850)), R8 = [[-m, 0], [m, 0], [0, -m], [0, m], [-m, -m], [m, -m], [-m, m], [m, m]], cp = T.slice();
     for (let y = m; y < h - m; y++) for (let x = m; x < w - m; x++) { const i = y * w + x; if (cp[i] < 0.1) continue; for (const [a, c] of R8) { const j = i + c * w + a; if (K[j] > 7 && D[i] > D[j] + 3.2 + D[j] * 0.006) { T[i] = 0; break; } if (D[j] < 1100 && D[i] - D[j] > 14 + D[j] * 0.05) { T[i] = cp[i] * 0.3; break; } } }
     arris(b, cp, T, ray, m);
     return T;
+  }
+
+  // la nuit, l'air chargé s'éclaire autour des réverbères
+  function halos(b, T, cl) {
+    const { w, h, D, R, Up, Fw, E } = b;
+    for (const l of ville.lamps) {
+      const x = l[0] - E[0], y = 58 - E[1], z = l[1] - E[2], f = x * Fw[0] + y * Fw[1] + z * Fw[2], d = Math.hypot(x, y, z); if (f < 20 || d > 2200) continue;
+      const cx = ((x * R[0] + y * R[1] + z * R[2]) / f / b.tx + 1) / 2 * w, cy = (1 - (x * Up[0] + y * Up[1] + z * Up[2]) / f / b.ty) / 2 * h, r = (60 + 50 * cl.f) * h / (2 * b.ty) / f, g = 0.62 * (1 - brume(cl, d) * 0.7);
+      for (let Y = Math.max(0, Math.floor(cy - r)); Y < Math.min(h, cy + r); Y++) for (let X = Math.max(0, Math.floor(cx - r)); X < Math.min(w, cx + r); X++) { const q = 1 - Math.hypot(X - cx, Y - cy) / r, i = Y * w + X; if (q > 0 && D[i] > d - 30) T[i] = Math.max(0, T[i] - g * q * q); }
+    }
   }
 
   /* Le filet de lumière sur les arêtes : un point du mur juste derrière une saillie
@@ -257,7 +275,7 @@ export function makeGraveur(THREE, ville, canvas) {
     const mm = dpi / 25.4, gs = Math.min(1, 1500 / Math.max(W, H)), gw = Math.round(W * gs), gh = Math.round(H * gs);
     const b = relever(v, gw, gh); yield 0.02;
     const T = valeurs(b, v); yield 0.06;
-    const { D, K, nx, ny, nz, R, Up, Fw, E } = b, tr = v.tremble, fine = v.fine;
+    const { D, K, nx, ny, nz, R, Up, Fw, E } = b, tr = v.tremble, fine = v.fine, cl = climat(v), neige = cl.t === 'neige' ? cl.f : -1;
     const kx = W / 2 / b.tx, ky = H / 2 / b.ty;                           // focale en pixels
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = '#000';
 
@@ -295,6 +313,10 @@ export function makeGraveur(THREE, ville, canvas) {
     const proj = (p, o) => { const x = p[0] - E[0], y = p[1] - E[1], z = p[2] - E[2], f = x * Fw[0] + y * Fw[1] + z * Fw[2]; o[2] = f; o[3] = Math.hypot(x, y, z); if (f > 0.5) { o[0] = W / 2 + (x * R[0] + y * R[1] + z * R[2]) / f * kx; o[1] = H / 2 - (x * Up[0] + y * Up[1] + z * Up[2]) / f * ky; } return o; };
     const seen = (x, y, d, tol = 2.2) => {                                          // le point est-il devant ? (on tolère un pas de côté)
       const X = (x * gs) | 0, Y = (y * gs) | 0; if (X < 0 || Y < 0 || X >= gw || Y >= gh) return false;
+      if (cl.t !== 'clair' && !b.dedans[Y * gw + X]) {                               // l'air mange les traits lointains, la neige les pavés
+        if (cl.loin && noise(x / (1.6 * mm), y / (1.6 * mm), 170) < brume(cl, d) * 1.25 - 0.22) return false;
+        if (neige >= 0 && K[Y * gw + X] === 4 && noise(x / (5 * mm), y / (2 * mm), 171) < 0.5 + 0.4 * neige) return false;
+      }
       const lim = d - tol - d * (tol < 2 ? 0.003 : 0.006);
       for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) { const xx = X + a, yy = Y + c; if (xx >= 0 && yy >= 0 && xx < gw && yy < gh && D[yy * gw + xx] >= lim) return true; }
       return false;
@@ -456,6 +478,7 @@ export function makeGraveur(THREE, ville, canvas) {
       }
       flush();
     }
+    if (cl.t !== 'clair') { for (const q of tomber({ W, H, mm, gs, gw, gh, b, T, c: cl, vent: v.vent, h2, ctx, stroke, flush, kx })) { void q; yield 0.99; } }
     // le tirage : une encre, un papier, rien entre les deux
     const im = ctx.getImageData(0, 0, W, H), p = im.data; for (let k = 0; k < p.length; k += 4) p[k] = p[k + 1] = p[k + 2] = p[k] < 140 ? 0 : 255;
     ctx.putImageData(im, 0, 0);

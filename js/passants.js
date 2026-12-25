@@ -11,7 +11,7 @@
    Matières : 8 le manteau, 9 la peau et le linge, 10 le reste du drap.
    Une pose = où sont les mains et les pieds : coudes et genoux se calculent, le
    manteau se drape. Ajouter une pose = une entrée dans POSES. */
-import { hash } from './ville/city.js?v=1.0.1';
+import { hash } from './ville/city.js?v=1.1.0';
 
 const TAU = Math.PI * 2, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = a => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, mix = (a, b, t) => add(a, sub(b, a), t);

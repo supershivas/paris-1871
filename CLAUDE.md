@@ -27,6 +27,9 @@ GitHub Pages par GitHub Actions (`.github/workflows/pages.yml`, à chaque push s
   couchées dans le plan de la surface. Tout trait passe par `bend` : rien n'est droit.
 - `js/ville.js` : la ville en volumes et en traits (aucune texture). Les maisons ont un état
   simple et un état fouillé (embrasures, moulures), bâti seulement de près (`carve`).
+- `js/meteo.js` : **la météo** (`TEMPS`). `climat` : soleil voilé, gris du ciel, distance où l'air
+  efface tout ; `flaques` : reflets sur le pavé ; `tomber` : gouttes et flocons, noirs sur clair,
+  papier sur noir, cachés par ce qui est devant eux. Rien ne tombe dans une pièce (`b.dedans`).
 - `js/rue.js` : les objets de 1871 (charrettes, étals, bouquinistes, barricades, barques…) et
   la place des passants. `kit` : boîtes, perches, tonneaux, roues ; sert aussi aux meubles.
 - `js/passants.js` : **les personnages en 3D** : trapus, larges d'épaules, petite tête, longs
@@ -46,7 +49,7 @@ linge, 10 autre drap. Unité : 1 = 5 cm ; une case = 60 ; un étage = 60.
 
 ## Données
 
-Export JSON : `schemaVersion: 1`, réglages, `cast` (personnages placés : id, sd = la graine de la
+Export JSON : `schemaVersion: 1`, réglages (dont `meteo`, `force`, `vent`, facultatifs), `cast` (personnages placés : id, sd = la graine de la
 personne, x, y, z, a = cap, pose = rang dans `POSES`, lieu = '' ou l'id de la pièce), `gone`
 (passants du hasard retirés). **Ajouter les nouvelles poses à la fin de `POSES`** : le rang est
 enregistré.

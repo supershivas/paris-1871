@@ -6,9 +6,9 @@
    nef(ville) : Notre-Dame, une nef à part, plus grande que la cathédrale du jeu.
    Une pièce : { id, nom, items, cells, lights, candles, folk, dedans(x, y, z), sol, haut,
    plan : des polygones pour le plan, vue : où se met la caméra }. */
-import { hash } from './ville/city.js?v=1.0.1';
-import { CELL as C, FLOOR as F } from './ville/scale.js?v=1.0.1';
-import { kit } from './rue.js?v=1.0.1';
+import { hash } from './ville/city.js?v=1.1.0';
+import { CELL as C, FLOOR as F } from './ville/scale.js?v=1.1.0';
+import { kit } from './rue.js?v=1.1.0';
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 
 /* Un mur percé : P(s, y, o) rend un point (s le long, o = vers la pièce) ; top(s), et des
