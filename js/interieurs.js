@@ -6,9 +6,9 @@
    nef(ville) : Notre-Dame, une nef à part, plus grande que la cathédrale du jeu.
    Une pièce : { id, nom, items, cells, lights, candles, folk, dedans(x, y, z), sol, haut,
    plan : des polygones pour le plan, vue : où se met la caméra }. */
-import { hash } from './ville/city.js?v=1.1.0';
-import { CELL as C, FLOOR as F } from './ville/scale.js?v=1.1.0';
-import { kit } from './rue.js?v=1.1.0';
+import { hash } from './ville/city.js?v=1.1.1';
+import { CELL as C, FLOOR as F } from './ville/scale.js?v=1.1.1';
+import { kit } from './rue.js?v=1.1.1';
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 
 /* Un mur percé : P(s, y, o) rend un point (s le long, o = vers la pièce) ; top(s), et des
@@ -138,7 +138,7 @@ export function piece(ville, i, j, k, genre) {
   const eau = (u, q) => R(u, 0, q), dedans = (x, y, z, m = 3) => { const g = warp.inv(x, z), u = da ? g[1] - (j + lo) * C : g[0] - (i + lo) * C, q = (da ? ((i + (da > 0 ? 1 : 0)) * C - g[0]) * da : ((j + (db > 0 ? 1 : 0)) * C - g[1]) * db) - 4; return u > m && u < W - m && q > m + slope(y - y0) - (m < 0 ? 4 : 0) && q < D - m && y > y0 - (m < 0 ? 2 : -2) && y < y0 + H + (m < 0 ? 2 : -2); };
   const eye = R(porteG ? 17 : W - 17, 0, D - 17), look = R(porteG ? W * 0.74 : W * 0.26, 0, 6), mi = R(W / 2, 0, 0), out0 = R(W / 2, 0, -40);
   for (let q = folk.length - 1; q >= 0; q--) if (Math.hypot(folk[q].x - eye[0], folk[q].z - eye[2]) < 58) folk.splice(q, 1);      // personne le nez sur l'objectif
-  return { id: `${i},${j},${k},${type}`, nom: NOMS[type], type, items, cells, lights, candles, folk, dedans, large, sol: y0, haut: y0 + H, plan: { sol: [eau(0, 0), eau(W, 0), eau(W, D), eau(0, D)].map(p => [p[0], p[2]]), foot }, vue: { pos: [eye[0], y0 + 31, eye[2]], to: [look[0], y0 + 19, look[2]], fov: 70, sunA: Math.round((Math.atan2(out0[0] - mi[0], -(out0[2] - mi[2])) * 180 / Math.PI + 382) % 360 / 5) * 5 % 360, sunH: 34 }, porte: [mi[0], mi[2], out0[0], out0[2]] };
+  return { id: `${i},${j},${k},${type}`, nom: NOMS[type], type, items, cells, lights, candles, folk, dedans, large, murs: { bord, bx, y0: y0 - 2, y1: y0 + H + 2 }, sol: y0, haut: y0 + H, plan: { sol: [eau(0, 0), eau(W, 0), eau(W, D), eau(0, D)].map(p => [p[0], p[2]]), foot }, vue: { pos: [eye[0], y0 + 31, eye[2]], to: [look[0], y0 + 19, look[2]], fov: 70, sunA: Math.round((Math.atan2(out0[0] - mi[0], -(out0[2] - mi[2])) * 180 / Math.PI + 382) % 360 / 5) * 5 % 360, sunH: 34 }, porte: [mi[0], mi[2], out0[0], out0[2]] };
 }
 
 /* ─── Notre-Dame, au-dedans ─── */
@@ -192,7 +192,7 @@ export function nef(ville) {
   for (const [x, z] of [[-150, B * 1.5], [160, B * 3.5], [-165, B * 6.5]]) { meuble(x, z, 0, 60, 24, 12, m => { for (const a of [-10, 10]) m.beam([a, 0, 0], [a, 26, 0], 1.4, 0.6); for (let q = 0; q < 3; q++) { m.beam([-12, 22 + q * 4, -4 + q * 4], [12, 22 + q * 4, -4 + q * 4], 1.2, 0.6); for (let u = -11; u <= 11; u += 3.6) M.bougie(m, u, 22 + q * 4, -4 + q * 4); } }); candles.push([X0 + x, 38, z, 190]); }
   const qui = (x, z, a, pose) => folk.push({ x: X0 + x, y: 0, z, a, pose, sd: S + folk.length * 7919, rank: folk.length * 0.055 }); qui(24, B * 3 + 20, 0, 'assis'); qui(-14, B * 1.2, 0, 'mains jointes'); qui(12, B * 1.35, 0.2, 'cape'); qui(-52, B * 4 + 54, 0, 'assis, accablé'); qui(-150, B * 1.5 - 26, 0, 'tête dans les mains'); qui(6, L - 40, Math.PI, 'bras en croix'); qui(70, B * 2.4, 1.2, 'nez en l’air'); qui(38, B * 5 + 20, 0, 'assis, à la canne'); qui(-68, B * 2.1, 2.6, 'messe basse'); qui(-58, B * 2.3, -0.5, 'mains dans le dos'); qui(160, B * 3.5 - 28, 0.1, 'chapeau levé'); qui(0, B * 6.6, 0, 'cape en marche'); qui(-24, B * 6 + 54, 0, 'assis'); qui(170, B * 5.4, 2.8, 'vieux'); qui(90, B * 7.2, -2.4, 'orateur');
   const dedans = (x, y, z, m = 3) => { x -= X0; return y > (m < 0 ? -2 : 3) && y < 650 && Math.abs(x) < AW - m && z > m && (z < L - m || Math.hypot(x, z - L) < NW - m) && !(m > 0 && y < 170 && Math.abs(Math.abs(x) - NW) < 20 && Math.abs(z - Math.round(z / B) * B) < 20) && !(y > 280 && Math.abs(x) > NW - m); };
-  return { id: 'nef', nom: 'Notre-Dame', type: 'nef', gain: 0.6, amb: 0.2, items, cells: new Set(), lights, candles, folk, dedans, large: (x, y, z) => dedans(x, y, z, -20), sol: 0, haut: 600, plan: { sol: [[X0 - AW, 0], [X0 + AW, 0], [X0 + AW, L], ...Array.from({ length: K + 1 }, (_, q) => { const p = ap(q); return [X0 + p[0], p[1]]; }), [X0 - AW, L]], foot: [...foot, ...Array.from({ length: (N - 1) * 2 }, (_, q) => { const x = X0 + (q % 2 ? 1 : -1) * NW, z = ((q >> 1) + 1) * B; return [[x - 17, z - 17], [x + 17, z - 17], [x + 17, z + 17], [x - 17, z + 17]]; })] }, vue: { pos: [X0 + 34, 33, B * 0.55], to: [X0 - 8, 190, L], fov: 66, sunA: 118, sunH: 38 } };
+  return { id: 'nef', nom: 'Notre-Dame', type: 'nef', gain: 0.6, amb: 0.2, items, cells: new Set(), lights, candles, folk, dedans, large: (x, y, z) => dedans(x, y, z, -20), murs: { nef: true, x0: X0, aw: AW, nw: NW, l: L }, sol: 0, haut: 600, plan: { sol: [[X0 - AW, 0], [X0 + AW, 0], [X0 + AW, L], ...Array.from({ length: K + 1 }, (_, q) => { const p = ap(q); return [X0 + p[0], p[1]]; }), [X0 - AW, L]], foot: [...foot, ...Array.from({ length: (N - 1) * 2 }, (_, q) => { const x = X0 + (q % 2 ? 1 : -1) * NW, z = ((q >> 1) + 1) * B; return [[x - 17, z - 17], [x + 17, z - 17], [x + 17, z + 17], [x - 17, z + 17]]; })] }, vue: { pos: [X0 + 34, 33, B * 0.55], to: [X0 - 8, 190, L], fov: 66, sunA: 118, sunH: 38 } };
 }
 
 // une adresse pour chaque genre d'intérieur : la plus proche de l'île de la Cité

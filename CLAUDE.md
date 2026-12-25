@@ -21,10 +21,14 @@ GitHub Pages par GitHub Actions (`.github/workflows/pages.yml`, à chaque push s
 ## Structure
 
 - `js/app.js` : la page : caméra, réglages, lieux, personnages, export, import.
-- `js/gravure.js` : **le graveur**. 1. `relever` : la carte graphique donne, par pixel, distance,
-  normale, encre propre, matière, ombre ; 2. `valeurs` : une carte de gris ; 3. `graver`
-  (générateur, interruptible) : arêtes, contours des passants, puis cinq passes de hachures
-  couchées dans le plan de la surface. Tout trait passe par `bend` : rien n'est droit.
+- `js/gravure.js` : **le graveur**. `relever` : la carte graphique donne, par pixel, distance,
+  normale, encre propre, matière, ombre (un seul passage, trois images ; gardé tant que la scène
+  ne bouge pas). `graver` (générateur, interruptible) : arêtes et contours des passants, pendant
+  que les ouvriers font le reste. Tout trait passe par `bend` : rien n'est droit.
+- `js/equipe.js`, `js/ouvrier.js` : **les ouvriers** (Web Workers) : la carte de gris par bandes
+  (`js/valeurs.js`), puis les cinq passes de hachures en parallèle (`js/tailles.js`). Sans
+  Worker ni OffscreenCanvas, la page fait le même travail. Ces modules ne touchent ni au DOM ni à
+  `ville` : une pièce leur est décrite par `murs`. Hasard et outils communs : `js/outils.js`.
 - `js/ville.js` : la ville en volumes et en traits (aucune texture). Les maisons ont un état
   simple et un état fouillé (embrasures, moulures), bâti seulement de près (`carve`).
 - `js/meteo.js` : **la météo** (`TEMPS`). `climat` : soleil voilé, gris du ciel, distance où l'air
@@ -66,6 +70,8 @@ quelqu'un, exporter. Après un changement de `version.json` : `node scripts/stam
 
 ## Pièges connus
 
+- Géométrie : un personnage ou un coin de rue se bâtit une fois, puis on le pose. Ne jamais refaire
+  toute la foule à chaque pas (c'était 1 à 2 s de blocage par changement de vue).
 - `warp.inv` est lent : jamais par pixel (une pièce a `large`, un test de polygone).
 - Un trait tout près de l'objectif mesure des milliers de pixels hors cadre : `seg` le coupe
   au bord avant de le parcourir.

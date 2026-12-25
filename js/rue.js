@@ -5,8 +5,8 @@
    Chaque chose a un rang de 0 à 1 : elle paraît quand la densité demandée le
    dépasse. Les passants (leur place seulement ; leur dessin est
    dans passants.js) vont seuls ou par petits groupes. Unités : le pixel du jeu (5 cm). */
-import { hash } from './ville/city.js?v=1.1.0';
-import { CELL as C } from './ville/scale.js?v=1.1.0';
+import { hash } from './ville/city.js?v=1.1.1';
+import { CELL as C } from './ville/scale.js?v=1.1.1';
 const TAU = Math.PI * 2, WATER = -70;
 
 // ─── Bâtir un objet dans son repère : x en long, z en travers, y en haut ───

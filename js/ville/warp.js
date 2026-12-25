@@ -12,7 +12,7 @@
 
    Le déplacement lisse :  d = v − c (c : l'axe de la Seine)
      méandre :  X = u − f'(u)·d·a(d),  Y = v + f(u)·a(d),  a(d) = exp(−(d/L)²) */
-import { CELL } from './scale.js?v=1.1.0';
+import { CELL } from './scale.js?v=1.1.1';
 
 // Les ondes (en cases) : le cap du fleuve φ(u) = P1·sin(2πu/L1 + a1) + P2·sin(2πu/L2 + a2) (en radians)
 export const K = {

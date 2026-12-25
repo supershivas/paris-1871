@@ -19,9 +19,9 @@ export const brume = (c, d) => (c.loin ? 1 - Math.exp(-Math.pow(d / c.loin, 1.6)
 /* Les flaques : le pavé mouillé renvoie ce qui est au-dessus. On suit le rayon
    réfléchi dans la vue jusqu'à toucher quelque chose ; sinon, c'est le ciel. */
 export function flaques(b, T, c, noise, ray) {
-  const { w, h, D, K, E, R, Up, Fw, dedans } = b, src = T.slice(), r = [0, 0, 0];
+  const { w, h, D, K, E, R, Up, Fw } = b, src = T.slice(), r = [0, 0, 0];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const i = y * w + x; if (K[i] !== 4 || D[i] > 1800 || dedans[i]) continue;
+    const i = y * w + x; if (K[i] !== 4 || D[i] > 1800) continue;
     ray(x, y, r); const d = D[i], X = r[0] * d, Y = r[1] * d, Z = r[2] * d, wx = E[0] + X, wz = E[2] + Z;
     const n = noise(wx * 0.021, wz * 0.021, 61) * 0.7 + noise(wx * 0.07, wz * 0.07, 62) * 0.3; if (n < 0.62 - 0.16 * c.f) { T[i] = Math.min(0.56, T[i] + 0.05 * c.f); continue; }
     let v = 0.06;
@@ -60,7 +60,7 @@ export function* tomber(o) {
     }
     // les éclaboussures sur le pavé, les ronds sur l'eau
     for (let k = Math.round(cm2 * 9 * (0.3 + 0.7 * c.f)); k > 0; k--) {
-      const x = rnd() * W, y = rnd() * H, i = at(x, y); if (i < 0 || dedans[i] || (K[i] !== 4 && K[i] !== 5) || D[i] > 900 || b.ny[i] < 0.8) continue;
+      const x = rnd() * W, y = rnd() * H, i = at(x, y); if (i < 0 || dedans[i] || (K[i] !== 4 && K[i] !== 5) || D[i] > 900 || b.N[((b.h - 1 - ((i / gw) | 0)) * gw + i % gw) * 4 + 1] < 229) continue;
       const s = Math.min(3.2 * mm, (K[i] === 5 ? 9 : 5) * (0.6 + 0.8 * rnd()) * kx / D[i]); if (s < 0.45 * mm) continue;
       const plat = Math.max(0.12, Math.min(0.6, (y / H - 0.5) * 2 * b.ty - b.Fw[1])), P = [], a0 = rnd() * TAU; for (let q = 0; q <= 14; q++) { const a = a0 + q / 14 * TAU * 0.82; P.push(x + Math.cos(a) * s, y + Math.sin(a) * s * plat); }
       const l = T[i] < 0.34 ? encre : papier; l.push([P, 0.11 * mm * (l === papier ? 1.4 : 1)]);

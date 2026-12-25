@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.1 — 2026-12-25
+
+- Grave plus vite : le travail est partagé entre les cœurs de l'appareil, et l'écran ne se fige presque plus
+- Les premiers traits apparaissent plus tôt ; changer un réglage ne refait plus toute la scène
+
 ## 1.1.0 — 2026-12-25
 
 - Ajoute la météo : clair, couvert, pluie, neige, brouillard, avec la force et le vent

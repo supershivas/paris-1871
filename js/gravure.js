@@ -12,28 +12,19 @@
       fuient avec la perspective. Un trait s'arrête au bord d'un volume, ou quand
       il touche son voisin ; le suivant repart à côté.
    Tout passe enfin par une même déformation lente (`bend`) : aucune droite. */
-import { BAYER4 } from './trame.js?v=1.1.0';
-import { climat, brume, flaques, tomber } from './meteo.js?v=1.1.0';
-import { makeRue } from './rue.js?v=1.1.0';
-import { passant, contours, numero } from './passants.js?v=1.1.0';
-
-const FAR = 9000, TAU = Math.PI * 2;
-
-// ─── Le hasard, lisse ───
-function h2(x, y, s) { let t = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 1274126177)) | 0; t = Math.imul(t ^ (t >>> 13), 1274126177); t ^= t >>> 16; return (t >>> 0) / 4294967296; }
-export function noise(x, y, s = 0) {
-  const i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b);
-  return (h2(i, j, s) * (1 - u) + h2(i + 1, j, s) * u) * (1 - v) + (h2(i, j + 1, s) * (1 - u) + h2(i + 1, j + 1, s) * u) * v;
-}
-const fbm = (x, y, s) => noise(x, y, s) * 0.55 + noise(x * 2.1, y * 2.1, s + 1) * 0.28 + noise(x * 4.3, y * 4.3, s + 2) * 0.17;
-const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
-const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
+import { BAYER4 } from './trame.js?v=1.1.1';
+import { h2, noise, fbm, clamp, smooth, FAR } from './outils.js?v=1.1.1';
+import { outil, plume, PASSES } from './tailles.js?v=1.1.1';
+import { equipe } from './equipe.js?v=1.1.1';
+import { climat, brume, tomber } from './meteo.js?v=1.1.1';
+import { makeRue } from './rue.js?v=1.1.1';
+import { passant, contours, numero } from './passants.js?v=1.1.1';
 
 // ─── Les shaders ───
 const VS = `
 attribute vec2 aM; varying vec3 vP; varying vec3 vN; varying vec2 vM;
-void main() { vP = position; vN = normal; vM = vec2(aM.x / 100.0, aM.y); gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`;
-const FS = `
+void main() { vec4 p = modelMatrix * vec4(position, 1.0); vP = p.xyz; vN = mat3(modelMatrix) * normal / length(modelMatrix[0].xyz); vM = vec2(aM.x / 100.0, aM.y); gl_Position = projectionMatrix * viewMatrix * p; }`;
+const FTETE = `
 precision highp float;
 uniform int uMode; uniform vec3 uEye; uniform mat4 uSunM; uniform sampler2D uShadow; uniform vec3 uSun; uniform float uNight; uniform float uTexel; uniform vec4 uLamp[24]; uniform float uIn; uniform float uCov; uniform float uLoin; uniform float uSnow;
 varying vec3 vP; varying vec3 vN; varying vec2 vM;
@@ -46,14 +37,15 @@ float shade() {
   for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) k += s.z - 0.0004 > unpack(texture2D(uShadow, s.xy + vec2(float(a), float(b)) * uTexel).rgb) ? 1.0 : 0.0;
   return k / 9.0;
 }
-float lampAt(vec3 n) { float k = 0.0; for (int i = 0; i < 24; i++) if (uLamp[i].w > 0.0) { vec3 d = uLamp[i].xyz - vP; float t = clamp(1.0 - length(d) / uLamp[i].w, 0.0, 1.0); k += t * t * (0.4 + 0.6 * max(dot(n, normalize(d)), 0.0)); } return min(k, 1.0); }
+float lampAt(vec3 n) { float k = 0.0; for (int i = 0; i < 24; i++) if (uLamp[i].w > 0.0) { vec3 d = uLamp[i].xyz - vP; float t = clamp(1.0 - length(d) / uLamp[i].w, 0.0, 1.0); k += t * t * (0.4 + 0.6 * max(dot(n, normalize(d)), 0.0)); } return min(k, 1.0); }`;
+// le relevé : trois images d'un seul passage (distance et matière, normale et encre, ombre et lampes)
+const FR = `layout(location = 0) out highp vec4 o0; layout(location = 1) out highp vec4 o1; layout(location = 2) out highp vec4 o2;${FTETE}
+void main() { o0 = vec4(pack(length(vP - uEye) / ${FAR}.0), vM.y / 16.0); o1 = vec4(normalize(vN) * 0.5 + 0.5, vM.x * 0.5); o2 = vec4(shade(), uNight > 0.5 || uIn > 0.5 ? lampAt(vN) : 0.0, 0.0, 1.0); }`;
+const FS = `${FTETE}
 void main() {
   float dist = length(vP - uEye);
-  if (uMode == 0) { gl_FragColor = vec4(pack(dist / ${FAR}.0), vM.y / 16.0); return; }
-  if (uMode == 1) { gl_FragColor = vec4(normalize(vN) * 0.5 + 0.5, vM.x * 0.5); return; }
   if (uMode == 4) { gl_FragColor = vec4(pack(gl_FragCoord.z), 1.0); return; }
   float sh = shade(), lp = uNight > 0.5 || uIn > 0.5 ? lampAt(vN) : 0.0;
-  if (uMode == 2) { gl_FragColor = vec4(sh, lp, 0.0, 1.0); return; }
   // l'esquisse, pendant qu'on se déplace
   float ink = vM.x > 1.0 ? (uNight > 0.5 ? 0.0 : 0.86) : vM.x, lit = mix(max(dot(vN, uSun), 0.0) * (1.0 - sh), 0.25 + 0.2 * vN.y, uCov);
   bool dehors = uIn < 0.5 || dist > 1400.0; if (dehors && vN.y > 0.5 && vM.y != 5.0) ink *= 1.0 - uSnow;
@@ -67,6 +59,7 @@ void main() {
 }`;
 
 export function makeGraveur(THREE, ville, canvas) {
+  const gens = equipe();
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: false });
   renderer.autoClear = false;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 4 / 3, 2, 60000);
@@ -74,7 +67,7 @@ export function makeGraveur(THREE, ville, canvas) {
   const rt = (w, h, f = THREE.NearestFilter) => new THREE.WebGLRenderTarget(w, h, { minFilter: f, magFilter: f, generateMipmaps: false });
   const shadowRT = rt(SH, SH), sunCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 9000);
   const U = { uMode: { value: 3 }, uEye: { value: new THREE.Vector3() }, uSunM: { value: new THREE.Matrix4() }, uShadow: { value: shadowRT.texture }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uNight: { value: 0 }, uTexel: { value: 1 / SH }, uIn: { value: 0 }, uCov: { value: 0 }, uLoin: { value: 0 }, uSnow: { value: 0 }, uLamp: { value: Array.from({ length: 24 }, () => new THREE.Vector4()) } };
-  const mat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: VS, fragmentShader: FS, side: THREE.DoubleSide });
+  const mat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: VS, fragmentShader: FS, side: THREE.DoubleSide }), matR = new THREE.ShaderMaterial({ uniforms: U, vertexShader: VS, fragmentShader: FR, side: THREE.DoubleSide, glslVersion: THREE.GLSL3 });
   for (const t of ville.tiles) { scene.add(new THREE.Mesh(t.base, mat)); if (t.simple) scene.add(t.mesh = new THREE.Mesh(t.simple, mat)); }
 
   // les maisons proches passent en relief ; les plus anciennes rendent leur mémoire
@@ -89,7 +82,7 @@ export function makeGraveur(THREE, ville, canvas) {
     return left;
   }
   // la rue : les objets proches, puis les passants, qui regardent toujours le papier en face
-  const models = new Map(); let changed = false, rue = null, rueKey = '', thingMesh = null, folkMesh = null, folkKey = '', crowd = [], shown = [];
+  const models = new Map(), coins = new Map(); let gens3d = []; const COIN = 500; let changed = false, rue = null, rueKey = '', folkKey = '', crowd = [], shown = [];
   // une pièce remplace les cases où elle se trouve ; null : on est dehors
   let room = null, roomMesh = null;
   function entrer(p) {
@@ -101,21 +94,51 @@ export function makeGraveur(THREE, ville, canvas) {
   const swap = (old, g) => { if (old) { scene.remove(old); old.geometry.dispose(); } const m = new THREE.Mesh(g, mat); m.frustumCulled = false; scene.add(m); return m; };
   function street(v) {
     if (!rue || rue.seed !== v.seed) { rue = makeRue(ville, v.seed); rue.seed = v.seed; rueKey = folkKey = ''; }
-    const k = [v.seed, v.things, v.night, Math.round(v.pos[0] / 250), Math.round(v.pos[2] / 250)].join();
-    if (k !== rueKey) { rueKey = k; shown = rue.things.filter(t => t.rank < v.things && !(t.day && v.night) && Math.hypot(t.x - v.pos[0], t.z - v.pos[2]) < 2600); thingMesh = swap(thingMesh, ville.build(out => { for (const t of shown) t.emit(out); })); changed = true; }
+    // les objets, rangés par coins de rue : un coin bâti le reste, on n'en change que la visibilité
+    const k = [v.seed, v.things, v.night].join();
+    if (k !== rueKey) {
+      rueKey = k; for (const c of coins.values()) if (c.mesh) { scene.remove(c.mesh); c.mesh.geometry.dispose(); } coins.clear(); changed = true;
+      for (const t of rue.things) { if (!(t.rank < v.things) || (t.day && v.night)) continue; const i = Math.floor(t.x / COIN), j = Math.floor(t.z / COIN), q = i + ',' + j; if (!coins.has(q)) coins.set(q, { x: (i + 0.5) * COIN, z: (j + 0.5) * COIN, l: [], mesh: null, on: false }); coins.get(q).l.push(t); }
+      shown = null;
+    }
+    let autre = !shown;
+    for (const c of coins.values()) {
+      const on = Math.hypot(c.x - v.pos[0], c.z - v.pos[2]) < 2600; if (on === c.on) continue; c.on = on; autre = changed = true;
+      if (on && !c.mesh) { c.mesh = new THREE.Mesh(ville.build(out => { for (const t of c.l) t.emit(out); }), mat); scene.add(c.mesh); } c.mesh.visible = on;
+    }
+    if (autre) shown = [...coins.values()].filter(c => c.on).flatMap(c => c.l);
     // les passants : des modèles posés dans la ville ; plus fins de près, repris d'un cadre à l'autre
-    const near = p => Math.hypot(p.x - v.pos[0], p.z - v.pos[2]), level = d => (d < 190 ? 3 : d < 520 ? 2 : 1), list = foule(v).map(p => ({ p, d: near(p) })).filter(o => o.d < 2200 && (o.d > 9 || Math.abs((o.p.y || 0) + 25 - v.pos[1]) > 45)).sort((a, b) => a.d - b.d).slice(0, 220), f = [v.seed, v.night, ...list.map(o => o.p.sd * 4 + level(o.d)), ...foule(v).filter(p => p.cast).map(p => [p.sd, p.x, p.z, p.a, p.pose].join(':')), room?.id].sort().join();
+    const sy = Math.sin(v.yaw), cy = Math.cos(v.yaw), large = Math.tan(v.fov * Math.PI / 360) * Math.hypot(v.ratio, 1) * 1.25, plonge = Math.abs(v.pitch) > 0.5;
+    const devant = p => { const x = p.x - v.pos[0], z = p.z - v.pos[2], f = x * sy - z * cy; return plonge || (f > 0 && Math.abs(x * cy + z * sy) < f * large + 250); };      // assez de marge pour les ombres portées
+    const near = p => Math.hypot(p.x - v.pos[0], p.z - v.pos[2]), level = d => (d < 190 ? 3 : d < 520 ? 2 : 1), list = foule(v).map(p => ({ p, d: near(p) })).filter(o => o.d < 2200 && (o.d > 9 || Math.abs((o.p.y || 0) + 25 - v.pos[1]) > 45)).sort((a, b) => a.d - b.d).slice(0, 220).filter(o => o.d < 420 || devant(o.p)), f = [v.seed, v.night, ...list.map(o => o.p.sd * 4 + level(o.d)), ...foule(v).filter(p => p.cast).map(p => [p.sd, p.x, p.z, p.a, p.pose].join(':')), room?.id].sort().join();
     if (f !== folkKey) {
       folkKey = f; crowd = list.map(({ p, d }) => {
         const L = level(d), po = typeof p.pose === 'number' ? p.pose : p.pose ? numero(p.pose) : -1, id = p.sd + ':' + L + ':' + v.night + ':' + po, h = p.y || 0; let m = models.get(id); if (!m) models.set(id, m = passant(p.sd, v.night, L, po)); else { models.delete(id); models.set(id, m); }
         const c = Math.cos(p.a), q = Math.sin(p.a), z = m.size; return { ...p, d, s: m, turn: n => [n[0] * c + n[2] * q, n[1], -n[0] * q + n[2] * c], at: w => [p.x + (w[0] * c + w[2] * q) * z, h + w[1] * z, p.z + (-w[0] * q + w[2] * c) * z], back: w => { const x = (w[0] - p.x) / z, y = (w[2] - p.z) / z; return [x * c - y * q, (w[1] - h) / z, x * q + y * c]; } };
       });
-      while (models.size > 420) models.delete(models.keys().next().value);
-      folkMesh = swap(folkMesh, ville.build(out => { for (const p of crowd) {
-        for (const g of p.s.surfs) { const Q = g.P.map(l => l.map(p.at)), M = g.N.map(l => l.map(p.turn)), V = (i, k) => out.vert(Q[i][k], M[i][k], Array.isArray(g.ink) ? g.ink[i][k] : g.ink, g.kind); for (let i = 0; i < g.m - 1; i++) for (let k = 0; k < (g.wrap ? g.n : g.n - 1); k++) { const l = (k + 1) % g.n; V(i, k); V(i, l); V(i + 1, l); V(i, k); V(i + 1, l); V(i + 1, k); } }
-        for (const g of p.s.flats) { const q = g.p.map(p.at), o = p.at(g.o), c = [0, 1, 2].map(k => (q[0][k] + q[2][k]) / 2 - o[k]); out.tri(q[0], q[1], q[2], c, g.ink, g.kind); out.tri(q[0], q[2], q[3], c, g.ink, g.kind); }
-      } })); changed = true;
+      while (models.size > 420) { const [k, m] = models.entries().next().value; m.geo?.dispose(); models.delete(k); }
+      // un modèle se bâtit une fois ; ensuite on le pose, on le tourne, on l'agrandit
+      while (gens3d.length < crowd.length) { const m = new THREE.Mesh(undefined, mat); m.matrixAutoUpdate = false; scene.add(m); gens3d.push(m); }
+      gens3d.forEach((m, q) => { const p = crowd[q]; m.visible = !!p; if (!p) return; m.geometry = p.s.geo ||= corps(p.s); m.matrix.makeRotationY(p.a).scale(new THREE.Vector3(p.s.size, p.s.size, p.s.size)).setPosition(p.x, p.y || 0, p.z); m.matrixWorldNeedsUpdate = true; }); changed = true;
     } else for (const p of crowd) p.d = near(p);
+  }
+  // la géométrie d'un personnage, dans son propre repère
+  function corps(s) {
+    let nv = 0, ni = 0; for (const g of s.surfs) { nv += g.m * g.n; ni += (g.m - 1) * (g.wrap ? g.n : g.n - 1) * 6; } nv += s.flats.length * 6; ni += s.flats.length * 6;
+    const P = new Float32Array(nv * 3), N = new Int8Array(nv * 4), M = new Uint8Array(nv * 2), I = new Uint32Array(ni); let v = 0, e = 0;
+    const vert = (p, n, ink, kind) => { P.set(p, v * 3); N[v * 4] = n[0] * 127; N[v * 4 + 1] = n[1] * 127; N[v * 4 + 2] = n[2] * 127; M[v * 2] = ink * 100; M[v * 2 + 1] = kind; return v++; };
+    for (const g of s.surfs) {
+      const o = v; for (let i = 0; i < g.m; i++) for (let k = 0; k < g.n; k++) vert(g.P[i][k], g.N[i][k], Array.isArray(g.ink) ? g.ink[i][k] : g.ink, g.kind);
+      for (let i = 0; i < g.m - 1; i++) for (let k = 0; k < (g.wrap ? g.n : g.n - 1); k++) { const l = (k + 1) % g.n, a = o + i * g.n, b = a + g.n; I[e++] = a + k; I[e++] = a + l; I[e++] = b + l; I[e++] = a + k; I[e++] = b + l; I[e++] = b + k; }
+    }
+    for (const g of s.flats) {
+      const q = g.p, r = [0, 1, 2].map(k => (q[0][k] + q[2][k]) / 2 - g.o[k]);
+      for (const [a, b, c] of [[q[0], q[1], q[2]], [q[0], q[2], q[3]]]) {
+        const u = [0, 1, 2].map(k => b[k] - a[k]), w = [0, 1, 2].map(k => c[k] - a[k]), n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(...n) || 1, d = (n[0] * r[0] + n[1] * r[1] + n[2] * r[2] < 0 ? -1 : 1) / l;
+        for (const p of [a, b, c]) I[e++] = vert(p, n.map(x => x * d), g.ink, g.kind);
+      }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 4, true)); g.setAttribute('aM', new THREE.BufferAttribute(M, 2)); g.setIndex(new THREE.BufferAttribute(I, 1)); return g;
   }
   let shadowKey = '';
   function prepare(v, budget = 5) {
@@ -150,122 +173,20 @@ export function makeGraveur(THREE, ville, canvas) {
   function esquisse(v, w, h) { renderer.setPixelRatio(1); if (canvas.width !== w || canvas.height !== h) renderer.setSize(w, h, false); prepare(v); pass(3, null, camera, v.night ? 0x2b2a28 : 0xf6f4ec); }
 
   // ─── 1. Le relevé ───
+  // Tant que rien ne bouge dans la scène, le dernier relevé reste bon.
+  let dernier = null, relu = 0;
   function relever(v, w, h) {
+    const cle = JSON.stringify([w, h, v.pos, v.yaw, v.pitch, v.fov, v.ratio, v.night, v.sunA, v.sunH, v.things, v.folk, v.seed, v.cast, v.gone, room?.id]);
+    if (dernier?.cle === cle) return dernier;
     prepare(v, 1e9);
-    const t = rt(w, h), buf = [0, 1, 2].map(m => { pass(m, t, camera, 0); const b = new Uint8Array(w * h * 4); renderer.readRenderTargetPixels(t, 0, 0, w, h, b); return b; });
-    t.dispose();
-    const N = w * h, D = new Float32Array(N), K = new Uint8Array(N), nx = new Float32Array(N), ny = new Float32Array(N), nz = new Float32Array(N), ink = new Float32Array(N), sh = new Float32Array(N), lp = new Float32Array(N);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const i = y * w + x, o = ((h - 1 - y) * w + x) * 4, a = buf[0], b = buf[1], c = buf[2];
-      K[i] = Math.round(a[o + 3] / 255 * 16);
-      D[i] = K[i] ? (a[o] / 255 + a[o + 1] / 65025 + a[o + 2] / 16581375) * FAR : 1e6;
-      nx[i] = b[o] / 127.5 - 1; ny[i] = b[o + 1] / 127.5 - 1; nz[i] = b[o + 2] / 127.5 - 1; ink[i] = b[o + 3] / 127.5; sh[i] = c[o] / 255; lp[i] = c[o + 1] / 255;
-    }
+    const t = new THREE.WebGLRenderTarget(w, h, { count: 3, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false }), gl = renderer.getContext(), M = w * h;
+    scene.overrideMaterial = matR; pass(0, t, camera, 0); scene.overrideMaterial = null; renderer.setRenderTarget(t);
+    const [P, N, S] = [0, 1, 2].map(k => { const o = new Uint8Array(M * 4); gl.readBuffer(gl.COLOR_ATTACHMENT0 + k); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, o); return o; });
+    gl.readBuffer(gl.COLOR_ATTACHMENT0); renderer.setRenderTarget(null); t.dispose();
+    const D = new Float32Array(M), K = new Uint8Array(M);
+    for (let y = 0, i = 0; y < h; y++) for (let x = 0, o = (h - 1 - y) * w * 4; x < w; x++, i++, o += 4) { const k = (P[o + 3] * 16 / 255 + 0.5) | 0; K[i] = k; D[i] = k ? (P[o] / 255 + P[o + 1] / 65025 + P[o + 2] / 16581375) * FAR : 1e6; }
     const e = camera.matrixWorld.elements, ty = Math.tan(v.fov * Math.PI / 360);
-    return { w, h, D, K, nx, ny, nz, ink, sh, lp, R: [e[0], e[1], e[2]], Up: [e[4], e[5], e[6]], Fw: [-e[8], -e[9], -e[10]], E: v.pos, tx: ty * v.ratio, ty, sun: U.uSun.value.toArray() };
-  }
-
-  // ─── 2. Les valeurs ───
-  function valeurs(b, v) {
-    const { w, h, D, K, nx, ny, nz, ink, sh, lp, R, Up, Fw, E, sun } = b, T = new Float32Array(w * h), cl = climat(v), neige = cl.t === 'neige' ? 0.45 + 0.55 * cl.f : 0; b.dedans = new Uint8Array(w * h);
-    const ray = (x, y, o) => { const a = (2 * (x + 0.5) / w - 1) * b.tx, c = (1 - 2 * (y + 0.5) / h) * b.ty, l = 1 / Math.hypot(a, c, 1); o[0] = (Fw[0] + R[0] * a + Up[0] * c) * l; o[1] = (Fw[1] + R[1] * a + Up[1] * c) * l; o[2] = (Fw[2] + R[2] * a + Up[2] * c) * l; };
-    // les creux : ce qui, tout autour, dépasse devant le plan du mur (calculé au quart)
-    const q = 3, aw = Math.ceil(w / q), ah = Math.ceil(h / q), A = new Float32Array(aw * ah), r0 = [0, 0, 0], r1 = [0, 0, 0], RAD = 46;
-    for (let y = 0; y < ah; y++) for (let x = 0; x < aw; x++) {
-      const X = Math.min(w - 1, x * q), Y = Math.min(h - 1, y * q), i = Y * w + X; if (!K[i] || D[i] > 5000) continue;
-      ray(X, Y, r0); const px = r0[0] * D[i], py = r0[1] * D[i], pz = r0[2] * D[i], rp = Math.min(w * 0.12, RAD / D[i] * h / (2 * b.ty)), a0 = h2(x, y, 5) * TAU;
-      if (rp < 1.5) continue;
-      let k = 0;
-      for (let s = 0; s < 14; s++) {
-        const a = a0 + s * 2.4, rr = rp * Math.sqrt((s + 0.5) / 14), xx = Math.round(X + Math.cos(a) * rr), yy = Math.round(Y + Math.sin(a) * rr);
-        if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
-        const j = yy * w + xx; if (!K[j]) continue;
-        ray(xx, yy, r1); const dx = r1[0] * D[j] - px, dy = r1[1] * D[j] - py, dz = r1[2] * D[j] - pz, l = Math.hypot(dx, dy, dz);
-        if (l > RAD * 2 || l < 0.5) continue;
-        k += Math.max(0, (dx * nx[i] + dy * ny[i] + dz * nz[i]) / l - 0.08) * (1 - l / (RAD * 2));
-      }
-      // … et les petits creux (embrasures, moulures), qui ne comptent que de près
-      if (D[i] < 900) { const r2 = Math.min(w * 0.04, 11 / D[i] * h / (2 * b.ty)); if (r2 > 1.2) { let f = 0; for (let s = 0; s < 10; s++) { const a = a0 + s * 2.4, rr = r2 * Math.sqrt((s + 0.6) / 10), xx = Math.round(X + Math.cos(a) * rr), yy = Math.round(Y + Math.sin(a) * rr); if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue; const j = yy * w + xx; if (!K[j]) continue; ray(xx, yy, r1); const dx = r1[0] * D[j] - px, dy = r1[1] * D[j] - py, dz = r1[2] * D[j] - pz, l = Math.hypot(dx, dy, dz); if (l > 22 || l < 0.3) continue; f += Math.max(0, (dx * nx[i] + dy * ny[i] + dz * nz[i]) / l - 0.1); } k += f / 10 * 14 * 0.55 * (1 - smooth(450, 900, D[i])); } }
-      A[y * aw + x] = k / 14;
-    }
-    const ao = (x, y) => { let s = 0, n = 0; const X = (x / q) | 0, Y = (y / q) | 0; for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) { const xx = X + a, yy = Y + c; if (xx >= 0 && yy >= 0 && xx < aw && yy < ah) { s += A[yy * aw + xx]; n++; } } return s / n; };
-    const night = v.night, gain = 0.72 + v.dark * 0.56;
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const i = y * w + x; ray(x, y, r0);
-      if (!K[i]) {                                                       // le ciel : de longues nuées, claires d'un côté
-        const az = Math.atan2(r0[0], -r0[2]), el = Math.asin(r0[1]), c = fbm(az * 3.2 + 7, el * 7 + az * 0.7, 40), c2 = fbm(az * 3.2 + 7.25, el * 7 - 0.35 + az * 0.7, 40);
-        const body = smooth(0.46, 0.66, c);
-        let t = body * (0.24 + clamp((c2 - c) * 3.2 + 0.12, 0, 0.42)) + (1 - body) * 0.2 * smooth(0.15, 0.9, el);
-        t *= smooth(-0.02, 0.22, el);
-        // couvert : la nuée se ferme, plus lourde en haut ; le brouillard, lui, blanchit tout
-        if (cl.couv) t = cl.t === 'brouillard' ? t * 0.3 * (1 - cl.f) : t * (1 - cl.couv * 0.6) + cl.ciel * (0.55 + 0.45 * smooth(-0.05, 0.6, el)) + (c - 0.5) * 0.5 * cl.couv;
-        if (night) t = 0.52 + 0.3 * smooth(0, 0.7, el) - body * 0.22 * (1 - cl.couv); if (night && cl.t === 'brouillard') t += (0.3 + 0.12 * smooth(0, 0.8, el) - t) * (0.6 + 0.4 * cl.f);
-        T[i] = clamp(t * (night ? 1 : gain * 1.05)); continue;
-      }
-      const d = D[i], X = E[0] + r0[0] * d, Y = E[1] + r0[1] * d, Z = E[2] + r0[2] * d, k = K[i], wall = k === 1 || k === 2 || k === 6;
-      const lampLit = ink[i] > 1.2, dedans = room && room.large(X, Y, Z), pose = neige && !dedans && k !== 5 ? smooth(0.35, 0.75, ny[i]) * smooth(0.28 - 0.3 * neige, 0.5 - 0.3 * neige, fbm(X * 0.03, Z * 0.03, 63)) * neige : 0, a = (lampLit ? (ink[i] < 1.75 ? 0.15 : 0.86) : ink[i]) * (1 - pose), soleil = Math.max(0, nx[i] * sun[0] + ny[i] * sun[1] + nz[i] * sun[2]) * (1 - sh[i]), lit = soleil + (Math.min(0.4, 0.16 + 0.16 * ny[i]) - soleil) * cl.couv; if (dedans) b.dedans[i] = 1;
-      const occ = Math.min(1, ao(x, y) * 3.4), along = wall ? X * nz[i] - Z * nx[i] : X;
-      // la patine : de grandes taches, et des coulures qui descendent des corniches
-      let pat = (fbm(along * 0.016, (wall ? Y : Z) * 0.013, 11) - 0.5) * 0.36;
-      if (wall) pat += Math.max(0, noise(along * 0.12, Y * 0.008, 21) - 0.62) * 0.55;
-      let t;
-      if (dedans && !(k > 7)) {                                            // au-dedans : le jour des fenêtres, ou la flamme des bougies
-        const li = clamp((night ? 0.12 : room.amb || 0.31) + (room.gain || (night ? 0.72 : 1)) * 1.05 * lp[i] + (night ? 0 : 0.95 * Math.sqrt(lit)) + 0.06 * ny[i] - occ * 0.26);
-        t = 1 - li * (1 - Math.min(a, 0.93)) + pat * 0.55;
-      } else if (dedans) { const a2 = a; t = 1 - (1 - a2) * clamp((night ? 0.17 : (room.amb || 0.31) + 0.04) + (room.gain || (night ? 0.8 : 1)) * 1.15 * lp[i] + (night ? 0 : 0.7 * Math.sqrt(lit)) + 0.08 * ny[i] - occ * 0.26); }
-      else if (k > 7) {                                                       // un passant : le jour et l'ombre plus tranchés, pour le modelé
-        const by = 0.5 - 0.5 * (nx[i] * sun[0] + nz[i] * sun[2]) / Math.hypot(sun[0], sun[2]), a2 = a + (0.72 - a) * smooth(320, 1300, d) * (k === 9 ? 0.4 : 1);
-        if (!night) t = 1 - (1 - a2) * clamp(0.36 + 0.86 * Math.pow(lit, 0.75) + 0.16 * by + 0.08 * ny[i] - occ * 0.34);
-        else t = 0.93 - lp[i] * (1.12 - a2 * 0.75) - 0.12 * by * (1 - a2) + occ * 0.1 - (k === 9 ? 0.2 : 0);
-      } else if (!night) {
-        // dans l'ombre, la rue renvoie un peu de jour : chaque plan garde sa valeur, surtout de près
-        const close = 1 - smooth(350, 1000, d), bounce = 0.5 - 0.5 * (nx[i] * sun[0] + nz[i] * sun[2]) / Math.hypot(sun[0], sun[2]) + 0.35 * ny[i];
-        const amb = (k === 4 || k === 3 ? 0.6 : 0.5) + (wall ? close * (0.06 + 0.2 * bounce) : 0), li = Math.min(1.08, (amb + 0.68 * Math.sqrt(lit)) * (1 - (0.72 - 0.17 * (wall ? 1 - smooth(350, 1000, d) : 0)) * occ));
-        t = 1 - li * (1 - a) + pat * (k === 5 ? 0.5 : 1);
-        if (lit < 0.02) t += 0.05; else if (k === 1) t += 0.05;                                       // l'ombre franche
-        if (k === 5) t += (noise(X * 0.012, Z * 0.05, 31) - 0.5) * 0.3;
-        if (k === 4) t += (noise(X * 0.02, Z * 0.02, 32) - 0.42) * 0.3 * (1 - occ);
-      } else {
-        t = lampLit ? 0 : 0.8 + a * 0.2 + pat * 0.6 + occ * 0.2 - lp[i] * (0.98 - a * 0.55);
-        if (k === 3 && a < 0.1) t -= 0.42; if (k === 4) t -= 0.2;
-      }
-      if (pose) t -= pose * (night ? 0.3 : 0.2);                             // la neige posée : le papier nu
-      const fog = smooth(500, 4600, d), front = dedans ? 0 : (1 - smooth(60, 420, d)) * (wall ? 0.03 : 0.12);
-      t = (t * gain + front * (1 - lit * 0.7)) * (1 - 0.72 * fog);
-      if (cl.loin && !dedans) { const m = brume(cl, d); t += ((night ? (cl.t === 'brouillard' ? 0.3 : 0.58) : cl.ciel * 0.45) - t) * m; }
-      if (k > 7) t = t < 0.45 ? t : 0.45 + (t - 0.45) * 0.62;
-      T[i] = clamp(t < 0.62 ? t : 0.62 + (t - 0.62) * (k === 2 ? 0.95 : 0.6)); if (k === 5 || k === 4) T[i] = Math.min(T[i], 0.36 + 0.2 * smooth(0.55, 0.95, t));      // les noirs restent transparents : on y voit encore les tailles
-    }
-    // les bords de la planche : un cadre d'ombre au premier plan, comme chez lui
-    if (!night && !room) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (!K[i]) continue; const cx = Math.abs(2 * x / w - 1), cy = y / h; T[i] = clamp(T[i] + (smooth(0.62, 1.15, cx) * 0.13 + smooth(0.7, 1.1, cy) * 0.2) * smooth(1800, 200, D[i])); }
-    if (cl.t === 'pluie') flaques(b, T, cl, noise, ray);
-    if (night && cl.loin && !room) halos(b, T, cl);
-    // la réserve : un filet de papier autour de ce qui est nettement devant (une charrette, un passant)
-    const m = Math.max(1, Math.round(w / 850)), R8 = [[-m, 0], [m, 0], [0, -m], [0, m], [-m, -m], [m, -m], [-m, m], [m, m]], cp = T.slice();
-    for (let y = m; y < h - m; y++) for (let x = m; x < w - m; x++) { const i = y * w + x; if (cp[i] < 0.1) continue; for (const [a, c] of R8) { const j = i + c * w + a; if (K[j] > 7 && D[i] > D[j] + 3.2 + D[j] * 0.006) { T[i] = 0; break; } if (D[j] < 1100 && D[i] - D[j] > 14 + D[j] * 0.05) { T[i] = cp[i] * 0.3; break; } } }
-    arris(b, cp, T, ray, m);
-    return T;
-  }
-
-  // la nuit, l'air chargé s'éclaire autour des réverbères
-  function halos(b, T, cl) {
-    const { w, h, D, R, Up, Fw, E } = b;
-    for (const l of ville.lamps) {
-      const x = l[0] - E[0], y = 58 - E[1], z = l[1] - E[2], f = x * Fw[0] + y * Fw[1] + z * Fw[2], d = Math.hypot(x, y, z); if (f < 20 || d > 2200) continue;
-      const cx = ((x * R[0] + y * R[1] + z * R[2]) / f / b.tx + 1) / 2 * w, cy = (1 - (x * Up[0] + y * Up[1] + z * Up[2]) / f / b.ty) / 2 * h, r = (60 + 50 * cl.f) * h / (2 * b.ty) / f, g = 0.62 * (1 - brume(cl, d) * 0.7);
-      for (let Y = Math.max(0, Math.floor(cy - r)); Y < Math.min(h, cy + r); Y++) for (let X = Math.max(0, Math.floor(cx - r)); X < Math.min(w, cx + r); X++) { const q = 1 - Math.hypot(X - cx, Y - cy) / r, i = Y * w + X; if (q > 0 && D[i] > d - 30) T[i] = Math.max(0, T[i] - g * q * q); }
-    }
-  }
-
-  /* Le filet de lumière sur les arêtes : un point du mur juste derrière une saillie
-     (moulure, volet, chambranle) reste presque blanc. C'est lui qui détache les volumes. */
-  function arris(b, cp, T, ray, m) {
-    const { w, h, D, K, nx, ny, nz } = b, A = [0, 0, 0], B = [0, 0, 0], N = [[m, 0], [-m, 0], [0, m], [0, -m]];
-    for (let y = m; y < h - m; y++) for (let x = m; x < w - m; x++) {
-      const i = y * w + x, d = D[i]; if (d > 800 || cp[i] < 0.3 || !(K[i] === 1 || K[i] === 2 || K[i] === 6 || K[i] > 7)) continue;
-      ray(x, y, A);
-      for (const [a, c] of N) { const j = i + c * w + a; if (!K[j]) continue; if (Math.abs(D[j] - d) < 0.5) continue; ray(x + a, y + c, B); const o = (B[0] * D[j] - A[0] * d) * nx[i] + (B[1] * D[j] - A[1] * d) * ny[i] + (B[2] * D[j] - A[2] * d) * nz[i]; if (o > 0.7 + d * 0.0022) { T[i] = Math.min(T[i], cp[i] * (0.3 + 0.5 * smooth(400, 800, d))); break; } }
-    }
+    return dernier = { cle, id: ++relu, w, h, D, K, N, S, R: [e[0], e[1], e[2]], Up: [e[4], e[5], e[6]], Fw: [-e[8], -e[9], -e[10]], E: [...v.pos], tx: ty * v.ratio, ty, sun: U.uSun.value.toArray() };
   }
 
   /* ─── 3. La gravure ───
@@ -274,46 +195,20 @@ export function makeGraveur(THREE, ville, canvas) {
   function* graver(v, ctx, W, H, dpi) {
     const mm = dpi / 25.4, gs = Math.min(1, 1500 / Math.max(W, H)), gw = Math.round(W * gs), gh = Math.round(H * gs);
     const b = relever(v, gw, gh); yield 0.02;
-    const T = valeurs(b, v); yield 0.06;
-    const { D, K, nx, ny, nz, R, Up, Fw, E } = b, tr = v.tremble, fine = v.fine, cl = climat(v), neige = cl.t === 'neige' ? cl.f : -1;
+    const { D, K, R, Up, Fw, E } = b, tr = v.tremble, fine = v.fine, cl = climat(v), neige = cl.t === 'neige' ? cl.f : -1;
     const kx = W / 2 / b.tx, ky = H / 2 / b.ty;                           // focale en pixels
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = '#000';
 
-    if (v.trame) {                                                       // la trame de Fusain, sous les hachures
-      const im = ctx.getImageData(0, 0, W, H), p = im.data, c = Math.max(1, Math.round(mm * 0.085));
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-        const t = T[Math.min(gh - 1, (y * gs) | 0) * gw + Math.min(gw - 1, (x * gs) | 0)], n = t > 0.68 ? 8 : t > 0.42 ? 4 : t > 0.24 ? 2 : 0;   // trois valeurs
-        if (BAYER4[((y / c) | 0) & 3][((x / c) | 0) & 3] < n) { const o = (y * W + x) * 4; p[o] = p[o + 1] = p[o + 2] = 0; }
-      }
-      ctx.putImageData(im, 0, 0); yield 0.08;
-    }
-
-    // la main : une déformation lente, commune à tous les traits, pour que rien ne soit droit
-    const L1 = 15 * mm, L2 = 4.2 * mm, A1 = 0.85 * mm * tr, A2 = 0.26 * mm * tr;
-    const bendX = (x, y) => (noise(x / L1, y / L1, 101) - 0.5) * 2 * A1 + (noise(x / L2, y / L2, 102) - 0.5) * 2 * A2;
-    const bendY = (x, y) => (noise(x / L1, y / L1, 103) - 0.5) * 2 * A1 + (noise(x / L2, y / L2, 104) - 0.5) * 2 * A2;
-    let nStroke = 0, open = 0; ctx.beginPath();
-    const flush = () => { ctx.fill(); ctx.beginPath(); open = 0; };
-    /* Un trait : une suite de points, une épaisseur, effilé aux bouts. taper : 0 (franc) à 1 (fuseau) */
-    function stroke(P, w, taper = 0.7) {
-      const n = P.length / 2; if (n < 2) return;
-      const id = ++nStroke, X = new Array(n), Y = new Array(n);
-      for (let k = 0; k < n; k++) { const x = P[k * 2], y = P[k * 2 + 1]; X[k] = x + bendX(x, y); Y[k] = y + bendY(x, y); }
-      const lx = [], rx = [];
-      for (let k = 0; k < n; k++) {
-        const a = Math.max(0, k - 1), c = Math.min(n - 1, k + 1), dx = X[c] - X[a], dy = Y[c] - Y[a], l = Math.hypot(dx, dy) || 1, t = k / (n - 1);
-        const press = (1 - taper) + taper * Math.min(1, Math.min(t * 5 + 0.25, (1 - t) * 2.6 + 0.12)), hw = w * 0.5 * press * (0.78 + 0.44 * noise(k * 0.55, id * 7.3, 105));
-        lx.push(X[k] - dy / l * hw, Y[k] + dx / l * hw); rx.push(X[k] + dy / l * hw, Y[k] - dx / l * hw);
-      }
-      ctx.moveTo(lx[0], lx[1]); for (let k = 1; k < n; k++) ctx.lineTo(lx[k * 2], lx[k * 2 + 1]); for (let k = n - 1; k >= 0; k--) ctx.lineTo(rx[k * 2], rx[k * 2 + 1]); ctx.closePath();
-      if (++open > 250) flush();
-    }
+    // les valeurs et les hachures se font à côté, pendant qu'on trace ici les contours
+    const suite = gens.lancer(b, { night: v.night, dark: v.dark, force: v.force, meteo: v.meteo, room: room && { amb: room.amb, gain: room.gain, murs: room.murs }, lamps: ville.lamps }, { W, H, mm, gs, fine, tr }, image => ctx.drawImage(image, 0, 0));
+    if (room && cl.t !== 'clair') while (!suite.T) { gens.avancer(); yield 0.05; }          // la brume doit savoir où sont les murs
+    const { stroke, flush, compte } = outil(ctx, mm, tr);
 
     // ── les arêtes ──
     const proj = (p, o) => { const x = p[0] - E[0], y = p[1] - E[1], z = p[2] - E[2], f = x * Fw[0] + y * Fw[1] + z * Fw[2]; o[2] = f; o[3] = Math.hypot(x, y, z); if (f > 0.5) { o[0] = W / 2 + (x * R[0] + y * R[1] + z * R[2]) / f * kx; o[1] = H / 2 - (x * Up[0] + y * Up[1] + z * Up[2]) / f * ky; } return o; };
     const seen = (x, y, d, tol = 2.2) => {                                          // le point est-il devant ? (on tolère un pas de côté)
       const X = (x * gs) | 0, Y = (y * gs) | 0; if (X < 0 || Y < 0 || X >= gw || Y >= gh) return false;
-      if (cl.t !== 'clair' && !b.dedans[Y * gw + X]) {                               // l'air mange les traits lointains, la neige les pavés
+      if (cl.t !== 'clair' && !(room && suite.dedans[Y * gw + X])) {                               // l'air mange les traits lointains, la neige les pavés
         if (cl.loin && noise(x / (1.6 * mm), y / (1.6 * mm), 170) < brume(cl, d) * 1.25 - 0.22) return false;
         if (neige >= 0 && K[Y * gw + X] === 4 && noise(x / (5 * mm), y / (2 * mm), 171) < 0.5 + 0.4 * neige) return false;
       }
@@ -321,7 +216,7 @@ export function makeGraveur(THREE, ville, canvas) {
       for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) { const xx = X + a, yy = Y + c; if (xx >= 0 && yy >= 0 && xx < gw && yy < gh && D[yy * gw + xx] >= lim) return true; }
       return false;
     };
-    const base = 0.185 * mm * (1.3 - fine * 0.6), step = 0.42 * mm, near = 3;
+    const base = plume(mm, fine), step = 0.42 * mm, near = 3;
     let seed = 1; const rnd = () => h2(seed++, 77, 9);
     function seg(a, c, w) {
       let p = proj(a, [0, 0, 0, 0]), q = proj(c, [0, 0, 0, 0]);
@@ -411,79 +306,23 @@ export function makeGraveur(THREE, ville, canvas) {
     }
     flush();
 
-    // ── les hachures ──
-    /* Par matière, l'angle (en degrés) de chaque passe dans le plan de la surface :
-       0 = l'horizontale du mur, 90 = la verticale (ou la pente d'un toit). */
-    const ANG = { 0: [2, 9, -8, 16, -14], 1: [58, 98, 8, -40, 24], 8: [16, 64, -26, 90, 42], 9: [24, -30, 70, 0, 45], 10: [10, 58, -34, 88, 36], 2: [86, 38, 2, -40, 62], 3: [88, 60, 4, -40, 30], 4: [2, 22, -20, 62, -40], 5: [0, 7, -9, 14, -12], 6: [86, 45, 4, -42, 66] };
-    const TH = [0.13, 0.33, 0.52, 0.7, 0.86], sp0 = 0.43 * mm * (1.4 - fine * 0.8), MG = 2.5 * mm, CELLP = Math.max(2, sp0 * 0.42), ow = Math.ceil((W + 2 * MG) / CELLP) + 2, oh = Math.ceil((H + 2 * MG) / CELLP) + 2, ox = x => ((x + MG) / CELLP) | 0;
-    const dirAt = (x, y, i, layer, o) => {                               // le sens du trait en ce point, à l'écran
-      const k = K[i], a0 = ANG[k] || ANG[1];
-      // la main travaille par plaques : d'une plaque à l'autre, l'angle change un peu
-      const Q = 13 * mm, gx = x / Q + (noise(y / Q, 1, 120 + layer) - 0.5) * 1.2, gy = y / Q + (noise(x / Q, 2, 120 + layer) - 0.5) * 1.2, pt = (h2(Math.floor(gx), Math.floor(gy), 130 + layer) - 0.5) * 22;
-      const an = (a0[layer] + pt * (k === 5 || k === 0 ? 0.35 : 1) + (noise(x / (7 * mm), y / (7 * mm), 140 + layer) - 0.5) * 20 * (0.4 + 0.6 * tr)) * Math.PI / 180;
-      if (!k) { const c = (fbm(x / (46 * mm), y / (24 * mm), 150) - 0.5) * 1.3; const t = an + c; o[0] = Math.cos(t); o[1] = Math.sin(t); return; }
-      const n0 = nx[i], n1 = ny[i], n2 = nz[i]; let tx, ty, tz;
-      if (n1 > 0.92 || n1 < -0.92) { const l = Math.hypot(R[0], R[2]) || 1; tx = R[0] / l; ty = 0; tz = R[2] / l; } else { const l = Math.hypot(n0, n2) || 1; tx = n2 / l; ty = 0; tz = -n0 / l; }
-      const bx = n1 * tz - n2 * ty, by = n2 * tx - n0 * tz, bz = n0 * ty - n1 * tx, c = Math.cos(an), s = Math.sin(an) * (by < 0 ? -1 : 1);
-      const vx = tx * c + bx * s, vy = ty * c + by * s, vz = tz * c + bz * s;
-      const X = (x / W * 2 - 1) * b.tx, Y = (1 - y / H * 2) * b.ty, r = vx * R[0] + vy * R[1] + vz * R[2], u = vx * Up[0] + vy * Up[1] + vz * Up[2], f = vx * Fw[0] + vy * Fw[1] + vz * Fw[2];
-      const sx = r - X * f, sy = -(u - Y * f), l = Math.hypot(sx, sy) || 1; o[0] = sx / l; o[1] = sy / l;
-    };
-    const st = 0.46 * mm, dir = [1, 0], total = TH.length;
-    for (let L = 0; L < total; L++) {
-      const occ = new Int32Array(ow * oh), th = TH[L], minL = (L > 1 ? 1.7 : 1.2) * mm;
-      const idx = (x, y) => Math.max(0, Math.min(gh - 1, (y * gs) | 0)) * gw + Math.max(0, Math.min(gw - 1, (x * gs) | 0));
-      const space = (t, i) => { const e = t - th; return sp0 * (1.8 - 0.9 * clamp(e / 0.3)) * (L > 1 ? 1.15 : 1) * (K[i] === 0 ? 1.5 : 1) * (1 + 0.25 * smooth(600, 4200, D[i])); };
-      const free = (x, y, r, id) => { const cx = ox(x), cy = ox(y), m = Math.max(1, Math.round(r / CELLP - 0.3)); for (let a = -m; a <= m; a++) for (let c = -m; c <= m; c++) { if (a * a + c * c > m * m + 0.6) continue; const X = cx + a, Y = cy + c; if (X < 0 || Y < 0 || X >= ow || Y >= oh) continue; const o = occ[Y * ow + X]; if (o && o !== id) return false; } return true; };
-      let id = 0; const queue = [];
-      const grow = (x, y, sgn, id2, max, i0) => {
-        const P = []; let i = i0, px = 0, py = 0, len = 0;
-        dirAt(x, y, i, L, dir); px = dir[0] * sgn; py = dir[1] * sgn;
-        while (len < max) {
-          const x2 = x + px * st, y2 = y + py * st; if (x2 < -MG || y2 < -MG || x2 >= W + MG || y2 >= H + MG) break;
-          const j = idx(x2, y2);
-          if (j !== i) {
-            if (K[j] !== K[i] || nx[j] * nx[i] + ny[j] * ny[i] + nz[j] * nz[i] < 0.93) break;                     // le bord d'un volume
-            if (K[j] && Math.abs(D[j] - D[i]) > 4 + D[i] * 0.03) break;
-          }
-          const t = T[j]; if (t < th - 0.03 + (h2(id2, 3, 160) - 0.5) * 0.07) break;                                // la lumière revient
-          if (!free(x2, y2, space(t, j) * 0.62, id2)) break;
-          x = x2; y = y2; i = j; len += st; P.push(x, y);
-          dirAt(x, y, i, L, dir); const s = dir[0] * px + dir[1] * py < 0 ? -1 : 1; px = dir[0] * s; py = dir[1] * s;
-        }
-        return P;
-      };
-      const plant = (x, y) => {
-        if (x < -MG || y < -MG || x >= W + MG || y >= H + MG) return;
-        const i = idx(x, y), t = T[i]; if (t < th) return;
-        const sp = space(t, i); if (!free(x, y, sp * 0.8, -1)) return;
-        id++; const max = (K[i] === 0 ? 11 + 26 * h2(id, 1, L) : K[i] === 5 ? 6 + 22 * h2(id, 1, L) : 3.5 + 8.5 * h2(id, 1, L)) * mm;
-        const a = grow(x, y, -1, id, max * 0.5, i), c = grow(x, y, 1, id, max * 0.5, i);
-        const P = []; for (let k = a.length - 2; k >= 0; k -= 2) P.push(a[k], a[k + 1]); P.push(x, y); for (const q of c) P.push(q);
-        if (P.length * st / 2 < (K[i] > 7 ? 0.5 * mm : minL)) { occ[ox(y) * ow + ox(x)] = id; return; }
-        for (let k = 0; k < P.length; k += 2) occ[ox(P[k + 1]) * ow + ox(P[k])] = id;
-        const far = 1 - 0.45 * smooth(500, 4200, D[i]), wd = base * (0.55 + 0.7 * clamp((t - th) / 0.4)) * (L > 1 ? 0.86 : 1) * (K[i] ? far : 0.62);
-        stroke(P, wd, 0.85);
-        // les voisins : à un écart, de part et d'autre — c'est ce qui fait une taille régulière
-        for (const f of [0.2, 0.55, 0.85]) { const k = Math.min(P.length / 2 - 2, Math.max(0, Math.floor(P.length / 2 * f))) * 2; if (k < 0) continue; const dx = P[k + 2] - P[k], dy = P[k + 3] - P[k + 1], l = Math.hypot(dx, dy) || 1, s = sp * 1.02; queue.push(P[k] - dy / l * s, P[k + 1] + dx / l * s, P[k] + dy / l * s, P[k + 1] - dx / l * s); }
-      };
-      const G0 = sp0 * 1.6, rows = Math.ceil(H / G0), cols = Math.ceil(W / G0);
-      for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-          plant((c + h2(c, r, 170 + L)) * G0, (r + h2(c, r, 180 + L)) * G0);
-          for (let head = 0; head < queue.length; head += 2) { plant(queue[head], queue[head + 1]); if (head > 60000) { queue.splice(0, head + 2); head = -2; if (performance.now() - clock > 24) { flush(); yield 0.4 + 0.58 * (L + r / rows) / total; clock = performance.now(); } } }
-          queue.length = 0;
-        }
-        if (performance.now() - clock > 24) { flush(); yield 0.4 + 0.58 * (L + r / rows) / total; clock = performance.now(); }
+    while (suite.reste) { gens.avancer(); yield 0.4 + 0.58 * (1 - suite.reste / PASSES); }
+    const T = suite.T; b.dedans = suite.dedans;
+    if (v.trame) {                                                       // la trame de Fusain, entre les hachures
+      const im = ctx.getImageData(0, 0, W, H), p = im.data, c = Math.max(1, Math.round(mm * 0.085));
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const t = T[Math.min(gh - 1, (y * gs) | 0) * gw + Math.min(gw - 1, (x * gs) | 0)], n = t > 0.68 ? 8 : t > 0.42 ? 4 : t > 0.24 ? 2 : 0;   // trois valeurs
+        if (BAYER4[((y / c) | 0) & 3][((x / c) | 0) & 3] < n) { const o = (y * W + x) * 4; p[o] = p[o + 1] = p[o + 2] = 0; }
       }
-      flush();
+      ctx.putImageData(im, 0, 0);
     }
+
     if (cl.t !== 'clair') { for (const q of tomber({ W, H, mm, gs, gw, gh, b, T, c: cl, vent: v.vent, h2, ctx, stroke, flush, kx })) { void q; yield 0.99; } }
     // le tirage : une encre, un papier, rien entre les deux
     const im = ctx.getImageData(0, 0, W, H), p = im.data; for (let k = 0; k < p.length; k += 4) p[k] = p[k + 1] = p[k + 2] = p[k] < 140 ? 0 : 255;
     ctx.putImageData(im, 0, 0);
     yield 1;
-    return nStroke;
+    return compte() + suite.traits;
   }
   /* Aller se placer devant un passant : on tourne autour de lui jusqu'à trouver un
      endroit d'où rien ne le cache. serre : en gros plan, à hauteur de tête. */
@@ -500,5 +339,5 @@ export function makeGraveur(THREE, ville, canvas) {
     }
     return null;
   }
-  return { esquisse, graver, viser, entrer, poseDe: (sd, night) => passant(sd, night, 0).pose, foule: v => { street(v); return foule(v); }, objets: () => shown, camera, dispose: () => renderer.dispose() };
+  return { esquisse, graver, arreter: gens.arreter, viser, entrer, poseDe: (sd, night) => passant(sd, night, 0).pose, foule: v => { street(v); return foule(v); }, objets: () => shown, camera, dispose: () => renderer.dispose() };
 }

@@ -10,13 +10,13 @@
               2 : le détail).
    Matières : 1 mur, 2 vitre, 3 toit, 4 sol, 5 eau, 6 fer et bois. Encre : 0
    (papier) à 1 (noir) ; 2 = une fenêtre qui s'allume la nuit, 1,5 = la vitre d'un réverbère. */
-import { makeCity, hash, rng } from './ville/city.js?v=1.1.0';
-import { makeWarp } from './ville/warp.js?v=1.1.0';
-import { CELL, FLOOR } from './ville/scale.js?v=1.1.0';
-import { createMesher } from './ville/geo.js?v=1.1.0';
-import { findBridges, addBridge } from './ville/bridges3d.js?v=1.1.0';
-import { buildCathedral } from './ville/cathedral3d.js?v=1.1.0';
-import { buildPropGeometries } from './ville/props3d.js?v=1.1.0';
+import { makeCity, hash, rng } from './ville/city.js?v=1.1.1';
+import { makeWarp } from './ville/warp.js?v=1.1.1';
+import { CELL, FLOOR } from './ville/scale.js?v=1.1.1';
+import { createMesher } from './ville/geo.js?v=1.1.1';
+import { findBridges, addBridge } from './ville/bridges3d.js?v=1.1.1';
+import { buildCathedral } from './ville/cathedral3d.js?v=1.1.1';
+import { buildPropGeometries } from './ville/props3d.js?v=1.1.1';
 
 export const WATER_Y = -70;
 const C = CELL, F = FLOOR;

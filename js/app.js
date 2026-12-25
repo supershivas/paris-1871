@@ -1,15 +1,15 @@
 /* Paris 1871 : la caméra, les réglages, les lieux, les personnages, et le passage de
    l'esquisse (pendant qu'on bouge) à la gravure (dès qu'on s'arrête). */
-import { loadThree } from './three-lib.js?v=1.1.0';
-import { makeVille } from './ville.js?v=1.1.0';
-import { makeGraveur } from './gravure.js?v=1.1.0';
-import { makePlan } from './plan.js?v=1.1.0';
-import { NOMS_POSES } from './passants.js?v=1.1.0';
-import { piece, nef, adresse } from './interieurs.js?v=1.1.0';
-import { TEMPS } from './meteo.js?v=1.1.0';
-import { startUpdateCheck, loadChangelog } from './app-update.js?v=1.1.0';
+import { loadThree } from './three-lib.js?v=1.1.1';
+import { makeVille } from './ville.js?v=1.1.1';
+import { makeGraveur } from './gravure.js?v=1.1.1';
+import { makePlan } from './plan.js?v=1.1.1';
+import { NOMS_POSES } from './passants.js?v=1.1.1';
+import { piece, nef, adresse } from './interieurs.js?v=1.1.1';
+import { TEMPS } from './meteo.js?v=1.1.1';
+import { startUpdateCheck, loadChangelog } from './app-update.js?v=1.1.1';
 
-const $ = id => document.getElementById(id), DPI = 300, WAIT = 380;
+const $ = id => document.getElementById(id), DPI = 300, WAIT = 200;
 const icon = d => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 
 // Les points de vue : où l'on est, ce qu'on regarde (en cases de la grille ; hauteurs en pixels du jeu)
@@ -44,7 +44,7 @@ function layout() {
 }
 // Quelque chose a changé : l'esquisse tout de suite, la gravure dès que ça se calme
 function touch() {
-  plan?.draw(); dirty = true; done = false; job = null; proof.hidden = true; $('save').disabled = true; $('bar').style.width = '0';
+  plan?.draw(); dirty = true; done = false; job = null; graveur?.arreter(); proof.hidden = true; $('save').disabled = true; $('bar').style.width = '0';
   clearTimeout(timer); timer = setTimeout(engrave, WAIT);
 }
 function engrave() {
